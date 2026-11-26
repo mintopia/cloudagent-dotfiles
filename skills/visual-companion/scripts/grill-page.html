@@ -1,0 +1,558 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Grill</title>
+<style>
+:root {
+  color-scheme: light;
+  --bg: #f3f6f6; --surface: #ffffff; --sunk: #eaf0ef; --fg: #13201f; --muted: #566866; --line: #d6e0df;
+  --accent: #00877d; --accent-ink: #ffffff; --accent-soft: #d9f1ee;
+  --warn: #a86b12; --warn-soft: #f8edd9; --skip: #5a5f86; --skip-soft: #e6e7f2; --err: #c0392b; --err-soft: #fbe6e3;
+  --f-body: "IBM Plex Sans", "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --f-mono: "IBM Plex Mono", "JetBrains Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  --r: 8px;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #0c1312; --surface: #131c1b; --sunk: #0f1716; --fg: #e2ebe9; --muted: #92a4a1; --line: #24312f;
+  --accent: #19b5a8; --accent-ink: #04211e; --accent-soft: #0f2f2c;
+  --warn: #e3ab55; --warn-soft: #352816; --skip: #a9aed6; --skip-soft: #222540; --err: #f07a64; --err-soft: #3a1d18; color-scheme: dark } }
+:root[data-theme="dark"] {
+  --bg: #0c1312; --surface: #131c1b; --sunk: #0f1716; --fg: #e2ebe9; --muted: #92a4a1; --line: #24312f;
+  --accent: #19b5a8; --accent-ink: #04211e; --accent-soft: #0f2f2c;
+  --warn: #e3ab55; --warn-soft: #352816; --skip: #a9aed6; --skip-soft: #222540; --err: #f07a64; --err-soft: #3a1d18; color-scheme: dark }
+
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--fg); font-family: var(--f-body); font-size: 15px; line-height: 1.5; overflow-wrap: anywhere; }
+button, input, select, textarea { font: inherit; color: inherit; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+a { color: var(--accent); }
+code { font-family: var(--f-mono); font-size: .86em; background: var(--sunk); border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; }
+pre { font-family: var(--f-mono); font-size: 13px; background: var(--sunk); border: 1px solid var(--line); border-radius: 6px; padding: 10px 12px; overflow-x: auto; margin: 8px 0; }
+pre code, pre code.hljs { border: 0; padding: 0; background: transparent; }
+p { margin: 0 0 8px; } p:last-child { margin-bottom: 0; }
+ul, ol { margin: 4px 0; padding-left: 20px; }
+table { border-collapse: collapse; } th, td { border: 1px solid var(--line); padding: 4px 10px; }
+.mermaid { text-align: center; margin: 8px 0; }
+
+.wrap { max-width: 1240px; margin: 0 auto; padding: 0 max(16px, env(safe-area-inset-right, 0px)) 48px max(16px, env(safe-area-inset-left, 0px)); }
+.cgrid { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 20px; align-items: start; }
+.col { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; min-width: 0; }
+.top { padding-block: 24px 6px; display: grid; gap: 8px; }
+.eyebrow, .lbl { font-family: var(--f-mono); font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.lbl { display: block; margin-bottom: 4px; }
+h1 { margin: 0; font-size: clamp(24px, 4vw, 32px); font-weight: 700; letter-spacing: -.01em; text-wrap: balance; }
+.anotes { border-left: 3px solid var(--accent); background: var(--accent-soft); border-radius: 0 var(--r) var(--r) 0; padding: 10px 14px; }
+.group { display: grid; gap: 10px; margin-top: 12px; }
+.group > h2 { font-size: 13px; font-family: var(--f-mono); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin: 0; display: flex; gap: 10px; align-items: center; font-weight: 500; }
+.group > h2::after { content: ""; flex: 1; height: 1px; background: var(--line); }
+
+.card { background: var(--surface); border: 1px solid var(--line); border-left: 4px solid var(--st, var(--line)); border-radius: var(--r); min-width: 0; scroll-margin-top: 16px; }
+.card[data-s="open"] { --st: var(--warn); }
+.card[data-s="answered"], .card[data-s="accepted"] { --st: var(--accent); }
+.card[data-s="skipped"] { --st: var(--skip); }
+.head { padding: 12px 14px; display: grid; grid-template-columns: auto 1fr auto; gap: 4px 12px; align-items: center; }
+.num { font-family: var(--f-mono); color: var(--muted); font-variant-numeric: tabular-nums; min-width: 2.4ch; }
+.title { font-weight: 600; font-size: 16px; text-wrap: balance; min-width: 0; margin: 0; }
+.meta { grid-column: 2; display: flex; flex-wrap: wrap; gap: 6px; }
+.pill { font-size: 11px; font-family: var(--f-mono); letter-spacing: .05em; text-transform: uppercase; padding: 1px 7px; border-radius: 99px; border: 1px solid var(--line); color: var(--muted); }
+.chip { grid-row: 1 / 3; grid-column: 3; font-size: 12px; font-weight: 600; padding: 3px 10px; border-radius: 99px; border: 1px solid var(--warn); color: var(--warn); white-space: nowrap; }
+.chip[data-s="answered"], .chip[data-s="accepted"] { border-color: transparent; background: var(--accent-soft); color: var(--accent); }
+.chip[data-s="skipped"] { border-color: transparent; background: var(--skip-soft); color: var(--skip); }
+.ev { border-top: 1px solid var(--line); padding: 14px 16px; display: grid; gap: 10px; min-width: 0; }
+.inl { border-top: 1px solid var(--line); background: var(--sunk); padding: 14px 16px; display: grid; gap: 10px; border-radius: 0 0 var(--r) 0; }
+.recbox { border: 1px solid var(--accent); background: var(--accent-soft); border-radius: 6px; padding: 8px 12px; }
+.recbox .lbl { color: var(--accent); margin-bottom: 2px; }
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 8px; border: 0; margin: 0; padding: 0; min-width: 0; }
+.tiles label { display: grid; grid-template-columns: auto 1fr; gap: 8px; align-items: start; padding: 10px 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); cursor: pointer; }
+.tiles label:has(input:checked) { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.tiles input { margin-top: 4px; accent-color: var(--accent); }
+.rec { font-size: 11px; color: var(--accent); font-weight: 600; margin-left: 6px; white-space: nowrap; }
+.choice { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.choice button { border: 1px solid var(--line); background: var(--surface); border-radius: 6px; padding: 7px; cursor: pointer; font-weight: 600; font-size: 13px; }
+.choice button[data-act="accept"][aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+.choice button[data-act="skip"][aria-pressed="true"] { background: var(--skip); border-color: var(--skip); color: var(--surface); }
+.choice:has(> :only-child) { grid-template-columns: 1fr; }
+textarea { width: 100%; min-height: 64px; resize: vertical; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); padding: 8px; font-size: 13px; }
+.row { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 12px; color: var(--muted); min-height: 18px; }
+.clear { border: 0; background: transparent; color: var(--muted); text-decoration: underline; cursor: pointer; font-size: 12px; padding: 0; }
+.pad { padding: 12px 16px; display: grid; gap: 6px; }
+
+.btn { border: 1px solid var(--line); background: var(--surface); border-radius: 6px; padding: 7px 12px; cursor: pointer; font-size: 13px; }
+.btn:hover { border-color: var(--accent); }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-weight: 600; }
+.btn:disabled { opacity: .6; cursor: default; }
+
+.aside { position: sticky; top: 12px; margin-top: 24px; max-height: calc(100vh - 24px); overflow-y: auto; overscroll-behavior: contain; background: var(--sunk); border: 1px solid var(--line); border-radius: var(--r); padding: 14px; display: grid; gap: 14px; font-size: 14px; }
+.progress { height: 8px; border-radius: 99px; background: var(--surface); border: 1px solid var(--line); overflow: hidden; display: flex; margin-top: 4px; }
+.progress i { display: block; height: 100%; } .p-ans { background: var(--accent); } .p-skp { background: var(--skip); }
+.ql { display: grid; gap: 2px; }
+.ql a { display: grid; grid-template-columns: 10px 28px 1fr; gap: 6px; align-items: baseline; color: inherit; text-decoration: none; padding: 4px 6px; border-radius: 4px; }
+.ql a:hover { background: var(--surface); }
+.dot { width: 8px; height: 8px; border-radius: 50%; background: var(--warn); }
+[data-s="answered"] > .dot, [data-s="accepted"] > .dot { background: var(--accent); } [data-s="skipped"] > .dot { background: var(--skip); }
+.btns { display: grid; gap: 6px; }
+.aside > :empty { display: none; }
+.hint { font-size: 12px; color: var(--muted); }
+.statusl { font-size: 13px; color: var(--muted); display: flex; align-items: baseline; gap: 8px; }
+.statusl::before { content: ""; flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--warn); transform: translateY(-1px); }
+.statusl[data-s="agent-working"]::before, .statusl[data-s="waiting-for-agent"]::before { background: var(--skip); }
+.statusl[data-s="finished"]::before { background: var(--accent); }
+.statusl[data-s="lost"] { color: var(--err); } .statusl[data-s="lost"]::before { background: var(--err); }
+.more > summary { display: none; }
+.more { display: grid; gap: 14px; }
+.more > div + div { margin-top: 14px; }
+.log > ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.log > ul > li { display: grid; grid-template-columns: 30px minmax(0, 1fr); gap: 8px; }
+.log .rn { font-family: var(--f-mono); font-size: 12px; color: var(--muted); padding-top: 1px; }
+.log .md ul { padding-left: 18px; display: grid; gap: 6px; margin: 0; }
+.docs { display: flex; flex-wrap: wrap; gap: 6px; }
+
+.hist > summary { padding: 10px 16px; cursor: pointer; color: var(--muted); }
+.hist > .list { padding: 0 10px 10px; display: grid; gap: 8px; }
+.past { border-left-width: 1px; }
+.past > summary { padding: 10px 14px; cursor: pointer; display: flex; gap: 10px; align-items: baseline; }
+.past dl { margin: 0; padding: 10px 16px 14px; border-top: 1px solid var(--line); display: grid; gap: 4px; font-size: 14px; }
+.past dl > div { display: grid; grid-template-columns: minmax(0, 220px) minmax(0, 1fr); gap: 12px; }
+.past dt { color: var(--muted); } .past dd { margin: 0; }
+
+.endg { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+.endt { border: 1px solid var(--line); background: var(--surface); border-radius: var(--r); padding: 14px; text-align: left; cursor: pointer; display: grid; gap: 4px; align-content: start; }
+.endt b { font-size: 15px; } .endt span { font-size: 13px; color: var(--muted); }
+.endt:hover, .endt.primary { border-color: var(--accent); }
+.endt[aria-pressed="true"] { box-shadow: inset 0 0 0 1px var(--accent); background: var(--accent-soft); border-color: var(--accent); }
+.handoff { border: 1px solid var(--accent); background: var(--accent-soft); border-radius: var(--r); padding: 14px 16px; display: grid; gap: 8px; }
+.handoff .cmd { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.handoff .cmd code { font-size: 15px; padding: 4px 10px; background: var(--surface); }
+.waiting { padding: 30px; text-align: center; color: var(--muted); border: 1px dashed var(--line); border-radius: var(--r); }
+
+.body { border-top: 1px solid var(--line); display: grid; grid-template-columns: minmax(0, 1fr) 340px; }
+.body .ev { border-top: 0; }
+.decide { padding: 14px 16px; background: var(--sunk); border-left: 1px solid var(--line); border-radius: 0 0 var(--r) 0; display: grid; gap: 10px; align-content: start; }
+.seg4, .seg3 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+.seg3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.seg4 button, .seg3 button { border: 1px solid var(--line); background: var(--surface); border-radius: 6px; padding: 7px 4px; cursor: pointer; font-weight: 600; font-size: 13px; }
+.seg4 button[aria-pressed="true"], .seg3 button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+select { border: 1px solid var(--line); background: var(--surface); border-radius: 6px; padding: 6px 8px; font-size: 13px; width: 100%; }
+
+.mockup { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); overflow: hidden; }
+.mockup-header { background: var(--sunk); padding: 4px 10px; font-size: 11px; font-family: var(--f-mono); text-transform: uppercase; letter-spacing: .06em; color: var(--muted); border-bottom: 1px solid var(--line); }
+.mockup-body { padding: 14px; }
+.split { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.pros-cons { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.pros, .cons { background: var(--sunk); border-radius: 6px; padding: 10px; }
+.pros h4 { color: var(--accent); font-size: 13px; margin: 0 0 6px; } .cons h4 { color: var(--err); font-size: 13px; margin: 0 0 6px; }
+.placeholder { background: var(--sunk); border: 2px dashed var(--line); border-radius: 6px; padding: 24px; text-align: center; color: var(--muted); }
+.mock-nav { background: var(--accent); color: var(--accent-ink); padding: 10px 14px; display: flex; gap: 20px; font-size: 14px; }
+.mock-sidebar { background: var(--sunk); padding: 14px; min-width: 160px; } .mock-content { padding: 14px; flex: 1; }
+.mock-button { background: var(--accent); color: var(--accent-ink); border: 0; padding: 7px 14px; border-radius: 6px; font-size: 13px; }
+.mock-input { background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: 7px; width: 100%; }
+
+@media (max-width: 860px) {
+  .cgrid { grid-template-columns: minmax(0, 1fr); }
+  .aside { order: -1; position: sticky; top: 0; z-index: 6; margin: 0 -16px; max-height: none; overflow: visible; padding: 10px 16px; gap: 8px; border-radius: 0 0 var(--r) var(--r); border-width: 0 0 1px; }
+  .ql { display: none; }
+  .btns { grid-template-columns: 1fr 1fr; }
+  .statusl:not([data-s="lost"]) { display: none; }
+  .more > summary { display: list-item; cursor: pointer; color: var(--muted); font-size: 13px; }
+  .more[open] { max-height: 50vh; overflow-y: auto; }
+  .more { display: block; }
+  .endg { grid-template-columns: 1fr 1fr; }
+  .body { grid-template-columns: minmax(0, 1fr); }
+  .decide { border-left: 0; border-top: 1px solid var(--line); border-radius: 0 0 var(--r) var(--r); }
+  .past dl > div { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  .split, .pros-cons { grid-template-columns: 1fr; }
+}
+@media (max-width: 520px) {
+  .head { grid-template-columns: auto 1fr; }
+  .chip { grid-row: auto; grid-column: 2; justify-self: start; }
+  .endg { grid-template-columns: 1fr; }
+  .seg4 { grid-template-columns: 1fr 1fr; }
+  .btns:has(> :nth-child(3)) { grid-template-columns: 1fr; }
+}
+</style>
+<link rel="stylesheet" media="(prefers-color-scheme: light)" href="https://cdn.jsdelivr.net/gh/highlightjs/cdn-release@11.9.0/build/styles/github.min.css">
+<link rel="stylesheet" media="(prefers-color-scheme: dark)" href="https://cdn.jsdelivr.net/gh/highlightjs/cdn-release@11.9.0/build/styles/github-dark.min.css">
+</head>
+<body>
+<main class="wrap"><div class="cgrid">
+  <div class="col">
+    <header class="top"><div class="eyebrow">Grill</div><h1 id="h1">Grill</h1><div class="anotes" id="notes" hidden></div></header>
+    <details class="card hist" id="history-wrap" hidden><summary id="history-sum"></summary><div class="list" id="history"></div></details>
+    <div class="col" id="current"></div>
+  </div>
+  <aside class="aside" id="aside">
+    <div id="progress"></div>
+    <nav class="ql" id="qlist" aria-label="Questions"></nav>
+    <div class="btns" id="btns"></div>
+    <div class="statusl" id="status" role="status">Loading…</div>
+    <details class="more" id="more" open>
+      <summary id="more-sum">Decisions so far</summary>
+      <div id="log" class="log"></div>
+      <div id="docs" hidden><span class="lbl">Docs changed</span><div class="docs" id="docs-list"></div></div>
+    </details>
+  </aside>
+</div></main>
+<script src="https://cdn.jsdelivr.net/npm/marked@12.0.2/marked.min.js"></script>
+<script src="https://cdn.jsdelivr.net/gh/highlightjs/cdn-release@11.9.0/build/highlight.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/mermaid@10.9.1/dist/mermaid.min.js"></script>
+<script>
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const md = s => window.marked ? window.marked.parse(String(s || '')) : '<pre>' + esc(s) + '</pre>';
+const $ = id => document.getElementById(id);
+const dark = matchMedia('(prefers-color-scheme: dark)'), narrow = matchMedia('(max-width: 860px)');
+const LABEL = { 'waiting-for-agent': 'Claude is preparing the first Round…', 'agent-working': 'Answered. Claude is working…', 'round-ready': 'Waiting for you: Round ready', finished: 'Session finished' };
+const CHIP = { open: 'Open', answered: 'Answered', accepted: 'Accepted', skipped: 'Skipped' };
+const END = [['to-spec', 'To spec', 'Write a spec from these decisions. You run /to-spec in the terminal.', true],
+  ['to-tickets', 'To tickets', 'Break the work into issues. You run /to-tickets in the terminal.'],
+  ['keep-grilling', 'Keep grilling', 'Something is still open'], ['end', 'End session', 'Stop here, nothing published']];
+const HAND = { 'to-spec': ['/to-spec', 'Claude can’t start this skill itself. Run it in the terminal; it picks up the decisions from this session, and this page shows the spec link once it is published.'],
+  'to-tickets': ['/to-tickets', 'Claude can’t start this skill itself. Run it in the terminal; the proposed breakdown comes back to this page as a Tickets Round for you to review.'] };
+const T_ACTIONS = { approve: 'Approve', merge: 'Merge', split: 'Split', note: 'Note' };
+const GRAN = { right: 'About right', 'too-coarse': 'Too coarse', 'too-fine': 'Too fine' };
+
+let rounds = [], shown = null, current = null, picks = {}, tk = {}, gran = null, lastHistory = null, lastLog = null, status = '';
+
+function initMermaid() { if (window.mermaid) window.mermaid.initialize({ startOnLoad: false, theme: dark.matches ? 'dark' : 'neutral', securityLevel: 'strict' }); }
+function renderMermaid(root) {
+  if (!window.mermaid) return;
+  const nodes = root.querySelectorAll('.mermaid');
+  nodes.forEach(n => { n.removeAttribute('data-processed'); n.textContent = n.getAttribute('data-src'); });
+  if (nodes.length) window.mermaid.run({ nodes }).catch(() => {});
+}
+function enhance(root) {
+  root.querySelectorAll('pre > code').forEach(code => {
+    const pre = code.parentNode;
+    if (/language-mermaid/.test(code.className)) {
+      const d = document.createElement('div');
+      d.className = 'mermaid'; d.setAttribute('data-src', code.textContent); d.textContent = code.textContent;
+      pre.parentNode.replaceChild(d, pre);
+    } else if (window.hljs) window.hljs.highlightElement(code);
+  });
+  renderMermaid(root);
+}
+initMermaid();
+dark.addEventListener('change', () => { initMermaid(); renderMermaid(document); });
+const syncMore = () => { $('more').open = !narrow.matches; };
+narrow.addEventListener('change', syncMore); syncMore();
+
+function setHeader(title, notes) {
+  $('h1').textContent = title;
+  $('notes').hidden = !notes;
+  $('notes').innerHTML = notes ? '<span class="lbl">Agent notes</span>' + md(notes) : '';
+  enhance($('notes'));
+}
+function setAside(label, ans, skp, list, btns) {
+  $('progress').innerHTML = '<span class="lbl">' + esc(label) + '</span><div class="progress" role="img" aria-label="' + esc(label) + '"><i class="p-ans" style="width:' + (ans * 100) + '%"></i><i class="p-skp" style="width:' + ((skp || 0) * 100) + '%"></i></div>';
+  $('qlist').innerHTML = (list || []).map(l => '<a href="#' + esc(l.href) + '" data-s="' + l.s + '"><span class="dot"></span><span class="num">' + esc(l.num) + '</span><span>' + esc(l.title) + '</span></a>').join('');
+  if (btns !== undefined) $('btns').innerHTML = btns;
+}
+function head(num, title, metas, s, label) {
+  return '<div class="head"><span class="num">' + esc(num) + '</span><h3 class="title">' + esc(title) + '</h3><span class="chip" data-s="' + s + '">' + esc(label) + '</span>' +
+    '<span class="meta">' + metas.map(m => '<span class="pill">' + esc(m) + '</span>').join('') + '</span></div>';
+}
+
+const qEl = id => [...document.querySelectorAll('#current .cq')].find(e => e.dataset.q === id);
+const textOf = id => { const t = qEl(id)?.querySelector('textarea'); return t ? t.value.trim() : ''; };
+function stateOf(q) {
+  const p = picks[q.id];
+  if (p === 'skip') return 'skipped';
+  if (p === 'accept') return 'accepted';
+  if (p === 'option') return 'answered';
+  return textOf(q.id) ? 'answered' : 'open';
+}
+function questionHtml(q, i) {
+  const opts = q.options || [];
+  let h = '<article class="card cq" id="q-' + esc(q.id) + '" data-q="' + esc(q.id) + '" data-s="open">' +
+    head('Q' + (i + 1), q.title, [opts.length ? opts.length + ' options' : 'Free text'].concat(q.visual ? ['Visual'] : []), 'open', CHIP.open) +
+    '<div class="ev"><div>' + md(q.body) + '</div>';
+  if (q.visual) h += '<div class="mockup"><div class="mockup-header">Visual</div><div class="mockup-body">' + q.visual + '</div></div>';
+  if (q.recommendation) h += '<div class="recbox"><span class="lbl">Recommended</span>' + md(q.recommendation) + '</div>';
+  h += '</div><div class="inl">';
+  if (opts.length) {
+    h += '<fieldset class="tiles"><legend class="lbl">Options</legend>' + opts.map(o => {
+      const v = esc(o.id || o), rid = 'o-' + esc(q.id) + '-' + v;
+      return '<label for="' + rid + '"><input type="radio" id="' + rid + '" name="o-' + esc(q.id) + '" value="' + v + '"><span>' + esc(o.label || o) +
+        (o.recommended ? '<span class="rec">Recommended</span>' : '') + '</span></label>';
+    }).join('') + '</fieldset>';
+  }
+  h += '<div class="choice">' + (q.recommendation ? '<button type="button" data-act="accept" aria-pressed="false">Accept recommendation</button>' : '') +
+    '<button type="button" data-act="skip" aria-pressed="false">Skip for now</button></div>' +
+    '<textarea aria-label="' + (opts.length ? 'Note' : 'Answer') + ' for ' + esc(q.title) + '" placeholder="' + (opts.length ? 'Note (optional): context, conditions, changes' : 'Your answer') + '"></textarea>' +
+    '<div class="row"><span class="saved"></span><button class="clear" type="button" data-act="clear" hidden>Clear answer</button></div></div></article>';
+  return h;
+}
+function syncQ(q) {
+  const el = qEl(q.id), s = stateOf(q), p = picks[q.id];
+  el.dataset.s = s;
+  const chip = el.querySelector('.chip'); chip.dataset.s = s; chip.textContent = CHIP[s];
+  el.querySelector('[data-act="accept"]')?.setAttribute('aria-pressed', String(p === 'accept'));
+  el.querySelector('[data-act="skip"]').setAttribute('aria-pressed', String(p === 'skip'));
+  if (p === 'accept') {
+    const rec = (q.options || []).find(o => o.recommended);
+    el.querySelectorAll('input[type=radio]').forEach(r => { r.checked = !!rec && r.value === (rec.id || rec); });
+  } else if (p !== 'option') el.querySelectorAll('input[type=radio]').forEach(r => { r.checked = false; });
+  el.querySelector('[data-act="clear"]').hidden = s === 'open';
+}
+function counts() {
+  const c = { answered: 0, skipped: 0, open: 0 };
+  current.questions.forEach(q => { const s = stateOf(q); if (s === 'skipped') c.skipped++; else if (s === 'open') c.open++; else c.answered++; });
+  return c;
+}
+function refresh() {
+  if (!current) return;
+  const c = counts(), n = current.questions.length || 1;
+  setAside('Round ' + current.round + ' · ' + (c.answered + c.skipped) + ' of ' + current.questions.length + ' done', c.answered / n, c.skipped / n,
+    current.questions.map((q, i) => ({ href: 'q-' + q.id, num: 'Q' + (i + 1), title: q.title, s: stateOf(q) })));
+  const sub = $('submit');
+  sub.disabled = c.open > 0;
+  sub.textContent = c.open ? 'Submit Round (' + c.open + ' open)' : 'Submit Round';
+}
+function renderQuestions(r) {
+  setHeader('Round ' + r.round + (r.title ? ': ' + r.title : ''), r.notes);
+  r.questions = r.questions || [];
+  const el = $('current');
+  el.innerHTML = r.questions.map(questionHtml).join('') +
+    '<article class="card"><div class="pad"><label class="lbl" for="comment">Round comment</label><textarea id="comment" placeholder="Anything about this Round as a whole (optional)"></textarea></div></article>';
+  enhance(el);
+  picks = {}; current = r;
+  setAside('', 0, 0, [], '<button class="btn" type="button" id="accept-all" data-accept-all>Accept all recommendations</button><button class="btn primary" type="button" id="submit" disabled>Submit Round</button>');
+  $('accept-all').onclick = () => { r.questions.forEach(q => { if (q.recommendation && stateOf(q) === 'open') { picks[q.id] = 'accept'; syncQ(q); } }); refresh(); };
+  $('submit').onclick = () => submitQuestions(r);
+  const qOf = t => r.questions.find(q => q.id === t.closest('.cq')?.dataset.q);
+  el.onclick = e => {
+    const act = e.target.closest('[data-act]')?.dataset.act, q = act && qOf(e.target);
+    if (!q) return;
+    if (act === 'clear') { delete picks[q.id]; qEl(q.id).querySelector('textarea').value = ''; }
+    else picks[q.id] = picks[q.id] === act ? undefined : act;
+    if (!picks[q.id]) delete picks[q.id];
+    syncQ(q); refresh();
+  };
+  el.onchange = e => { if (e.target.type !== 'radio') return; const q = qOf(e.target); picks[q.id] = 'option'; syncQ(q); refresh(); };
+  el.oninput = e => { if (e.target.type === 'radio') return; const q = e.target.closest('.cq') && qOf(e.target); if (q) syncQ(q); refresh(); };
+  refresh();
+}
+function submitQuestions(r) {
+  const answers = r.questions.map(q => {
+    const kind = picks[q.id] || 'text', a = { id: q.id, kind };
+    if (kind === 'option') a.option = qEl(q.id).querySelector('input:checked').value;
+    const t = textOf(q.id); if (t) a.text = t;
+    return a;
+  });
+  post({ round: r.round, answers, comment: $('comment').value });
+}
+
+function renderShared(r) {
+  setHeader('Shared understanding' + (r.title ? ': ' + r.title : ''), r.notes);
+  current = null;
+  const el = $('current');
+  el.innerHTML = '<section class="group"><h2>Decisions</h2><article class="card"><div class="pad">' + md(r.summary) + '</div></article></section>' +
+    '<section class="group"><h2>What next</h2><div class="endg" id="end-actions">' +
+    END.map(e => '<button type="button" class="endt' + (e[3] ? ' primary' : '') + '" data-end="' + e[0] + '" aria-pressed="false"><b>' + e[1] + '</b><span>' + esc(e[2]) + '</span></button>').join('') + '</div>' +
+    '<article class="card" id="keep" hidden><div class="pad"><label class="lbl" for="keep-note">What should the next Round dig into?</label><textarea id="keep-note" placeholder="Required"></textarea>' +
+    '<div><button class="btn primary" type="button" id="keep-send" disabled>Send and keep grilling</button></div></div></article></section>';
+  enhance(el);
+  setAside('Round ' + r.round + ' · wrap-up', 1, 0, [], '');
+  const note = $('keep-note'), send = $('keep-send');
+  note.oninput = () => { send.disabled = !note.value.trim(); };
+  send.onclick = () => post({ round: r.round, action: 'keep-grilling', note: note.value });
+  $('end-actions').onclick = e => {
+    const b = e.target.closest('[data-end]'); if (!b) return;
+    el.querySelectorAll('[data-end]').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
+    if (b.dataset.end === 'keep-grilling') { $('keep').hidden = false; note.focus(); return; }
+    post({ round: r.round, action: b.dataset.end, note: '' });
+  };
+}
+function renderHandoff(r, action) {
+  const key = 'handoff-' + r.round;
+  if ($('current').dataset.view === key) return;
+  $('current').dataset.view = key;
+  setHeader('Shared understanding' + (r.title ? ': ' + r.title : ''), '');
+  const h = HAND[action];
+  $('current').innerHTML = '<div class="handoff"><span class="lbl">Next: back to the terminal</span><div class="cmd"><code>' + h[0] + '</code>' +
+    '<button class="btn" type="button" id="copy-cmd">Copy</button></div><p>' + esc(h[1]) + '</p></div>' +
+    '<section class="group"><h2>Decisions</h2><article class="card"><div class="pad">' + md(r.summary) + '</div></article></section>';
+  enhance($('current'));
+  $('copy-cmd').onclick = e => { navigator.clipboard?.writeText(h[0]).then(() => { e.target.textContent = 'Copied'; }, () => { e.target.textContent = 'Select and copy'; }); };
+  setAside('Round ' + r.round + ' · wrap-up', 1, 0, [], '');
+}
+
+function ticketGraph(ts) {
+  const idx = {}, lines = ['graph TD'];
+  ts.forEach((t, i) => { idx[t.id] = i; });
+  ts.forEach((t, i) => lines.push('  n' + i + '["' + String(t.title).replace(/["<>&#\n]/g, ' ') + '"]'));
+  ts.forEach((t, i) => (t.blocked_by || []).forEach(b => { if (idx[b] !== undefined) lines.push('  n' + idx[b] + ' --> n' + i); }));
+  return lines.join('\n');
+}
+const tkOk = t => { const d = tk[t.id]; if (!d || !d.action) return false; if (d.action === 'merge') return !!d.with; if (d.action === 'split' || d.action === 'note') return !!(d.note || '').trim(); return true; };
+const tkState = t => tkOk(t) ? (tk[t.id].action === 'approve' ? 'answered' : 'skipped') : 'open';
+function ticketHtml(t, ts) {
+  const titles = Object.fromEntries(ts.map(x => [x.id, x.title]));
+  const blockers = (t.blocked_by || []).map(b => titles[b] || b);
+  return '<article class="card tk" id="tk-' + esc(t.id) + '" data-t="' + esc(t.id) + '" data-s="open">' +
+    head(String(t.id).toUpperCase(), t.title, [blockers.length ? 'Blocked by ' + blockers.length : 'Unblocked'], 'open', 'Undecided') +
+    '<div class="body"><div class="ev"><span class="lbl">Delivers</span><div>' + md(t.delivers) + '</div><span class="lbl">Blocked by</span><div>' + (blockers.length ? esc(blockers.join(', ')) : 'none') + '</div></div>' +
+    '<div class="decide"><span class="lbl">Decision</span><div class="seg4" role="group" aria-label="Decision for ' + esc(t.title) + '">' +
+    Object.keys(T_ACTIONS).map(k => '<button type="button" data-ta="' + k + '" aria-pressed="false">' + T_ACTIONS[k] + '</button>').join('') + '</div>' +
+    '<select class="merge-with" aria-label="Merge with" hidden><option value="">Merge with…</option>' +
+    ts.filter(x => x.id !== t.id).map(x => '<option value="' + esc(x.id) + '">' + esc(String(x.id).toUpperCase() + ' · ' + x.title) + '</option>').join('') + '</select>' +
+    '<textarea aria-label="Note for ' + esc(t.title) + '" placeholder="Note (optional; required for Split and Note)"></textarea></div></div></article>';
+}
+function syncTickets(r) {
+  const ts = r.tickets || [];
+  document.querySelectorAll('#current .tk').forEach(el => {
+    const t = ts.find(x => x.id === el.dataset.t), d = tk[t.id] || {}, s = tkState(t);
+    el.dataset.s = s;
+    const chip = el.querySelector('.chip'); chip.dataset.s = s; chip.textContent = d.action ? T_ACTIONS[d.action] : 'Undecided';
+    el.querySelectorAll('[data-ta]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.ta === d.action)));
+    el.querySelector('select').hidden = d.action !== 'merge';
+  });
+  const g = $('tk-gran'); g.dataset.s = gran ? 'answered' : 'open';
+  g.querySelector('.chip').dataset.s = g.dataset.s; g.querySelector('.chip').textContent = gran ? 'Decided' : 'Undecided';
+  g.querySelectorAll('[data-gran]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.gran === gran)));
+  const done = ts.filter(tkOk).length, all = done === ts.length && !!gran;
+  const approved = all && ts.every(t => tk[t.id].action === 'approve') && gran === 'right';
+  setAside('Round ' + r.round + ' · ' + done + ' of ' + ts.length + ' tickets decided', done / (ts.length || 1), 0,
+    ts.map(t => ({ href: 'tk-' + t.id, num: String(t.id).toUpperCase(), title: t.title, s: tkState(t) })).concat([{ href: 'tk-gran', num: 'G', title: 'Granularity', s: gran ? 'answered' : 'open' }]));
+  const sub = $('tsubmit'), left = ts.length - done + (gran ? 0 : 1);
+  sub.disabled = !all;
+  sub.textContent = !all ? 'Send (' + left + ' undecided)' : approved ? 'Approve breakdown' : 'Send changes';
+}
+function renderTickets(r) {
+  const ts = r.tickets || [];
+  setHeader('Tickets: Round ' + r.round + (r.title ? ' · ' + r.title : ''), r.notes);
+  current = null; tk = {}; gran = null;
+  const el = $('current');
+  el.innerHTML = '<section class="group"><h2>Blocking graph</h2><article class="card"><div class="pad"><div class="mermaid" id="tgraph"></div></div></article></section>' +
+    '<section class="group"><h2>Tickets · ' + ts.length + '</h2>' + ts.map(t => ticketHtml(t, ts)).join('') +
+    '<article class="card" id="tk-gran" data-s="open">' + head('G', r.granularity_question || 'Is this the right size for the tickets?', ['Granularity'], 'open', 'Undecided') +
+    '<div class="ev"><div class="seg3" role="group" aria-label="Granularity">' + Object.keys(GRAN).map(k => '<button type="button" data-gran="' + k + '" aria-pressed="false">' + GRAN[k] + '</button>').join('') + '</div>' +
+    '<textarea id="gran-note" aria-label="Granularity note" placeholder="Granularity note (optional)"></textarea></div></article></section>';
+  $('tgraph').setAttribute('data-src', ticketGraph(ts));
+  enhance(el);
+  setAside('', 0, 0, [], '<button class="btn" type="button" id="approve-all" data-approve-all>Accept all</button><button class="btn primary" type="button" id="tsubmit" disabled>Send</button>');
+  $('approve-all').onclick = () => { ts.forEach(t => { if (!(tk[t.id] || {}).action) tk[t.id] = { ...(tk[t.id] || {}), action: 'approve' }; }); gran = gran || 'right'; syncTickets(r); };
+  const tOf = e => tk[e.closest('.tk').dataset.t] = tk[e.closest('.tk').dataset.t] || {};
+  el.onclick = e => {
+    const b = e.target.closest('[data-ta],[data-gran]'); if (!b) return;
+    if (b.dataset.gran) gran = b.dataset.gran;
+    else { const d = tOf(b); d.action = d.action === b.dataset.ta ? null : b.dataset.ta; }
+    syncTickets(r);
+  };
+  el.oninput = e => { if (e.target.closest('.tk') && e.target.tagName === 'TEXTAREA') { tOf(e.target).note = e.target.value; syncTickets(r); } };
+  el.onchange = e => { if (e.target.tagName === 'SELECT') { tOf(e.target).with = e.target.value; syncTickets(r); } };
+  $('tsubmit').onclick = () => post({ round: r.round, granularity: gran, granularity_note: $('gran-note').value,
+    tickets: ts.map(t => { const d = tk[t.id], out = { id: t.id, action: d.action }; if (d.action === 'merge') out.with = d.with; if ((d.note || '').trim()) out.note = d.note.trim(); return out; }) });
+  syncTickets(r);
+}
+
+const safeUrl = u => /^https?:\/\//i.test(String(u)) ? esc(u) : '#';
+function renderDone(d) {
+  const key = 'done-' + JSON.stringify(d);
+  if ($('current').dataset.view === key) return;
+  $('current').dataset.view = key;
+  setHeader('Done', '');
+  let h = '';
+  if (d.spec_url || !Array.isArray(d.issues)) h += '<p>The spec is published.</p>' + (d.spec_url ? '<p><a href="' + safeUrl(d.spec_url) + '">' + esc(d.title || d.spec_url) + '</a></p>' : '');
+  if (Array.isArray(d.issues)) h += '<p>The tickets are published.</p><ul>' + d.issues.map(i => '<li><a href="' + safeUrl(i.url) + '">' + esc(i.title || i.url) + '</a></li>').join('') + '</ul>';
+  $('current').innerHTML = '<article class="card" data-s="answered"><div class="pad">' + h + '</div></article>';
+  setAside('Done', 1, 0, [], '');
+}
+function renderWaiting(s) {
+  const key = 'wait-' + s;
+  if ($('current').dataset.view === key) return;
+  $('current').dataset.view = key;
+  if (s === 'waiting-for-agent') setHeader('Grill', '');
+  $('current').innerHTML = '<div class="waiting">' + esc(LABEL[s] || s) + '</div>';
+  setAside(LABEL[s] || s, s === 'finished' ? 1 : 0, 0, [], '');
+}
+function optionLabel(q, id) { const o = (q.options || []).find(o => (o.id || o) === id); return o ? (o.label || o.id || o) : id; }
+function describe(q, a) {
+  if (a.kind === 'skip') return 'Skipped';
+  let s = a.kind === 'option' ? optionLabel(q, a.option) : a.kind === 'accept' ? 'Accepted: ' + (q.recommendation || 'recommendation') : '';
+  if (a.text) s = s ? s + ' (' + a.text + ')' : a.text;
+  return s || '(no answer)';
+}
+function renderHistory() {
+  const past = rounds.filter(r => r.answers);
+  const html = past.map(r => {
+    const byId = Object.fromEntries((r.round.questions || []).map(q => [q.id, q]));
+    const tt = Object.fromEntries((r.round.tickets || []).map(t => [t.id, t.title]));
+    const rows = [];
+    (r.answers.tickets || []).forEach(t => rows.push([tt[t.id] || t.id, T_ACTIONS[t.action] + (t.with ? ' ' + (tt[t.with] || t.with) : '') + (t.note ? ' (' + t.note + ')' : '')]));
+    if (r.answers.granularity) rows.push(['Granularity', GRAN[r.answers.granularity] + (r.answers.granularity_note ? ' (' + r.answers.granularity_note + ')' : '')]);
+    (r.answers.answers || []).forEach(a => { const q = byId[a.id] || { title: a.id }; rows.push([q.title, describe(q, a)]); });
+    if (r.answers.action) rows.push(['Next', (END.find(e => e[0] === r.answers.action) || [0, r.answers.action])[1] + (r.answers.note ? ' (' + r.answers.note + ')' : '')]);
+    if (r.answers.comment) rows.push(['Comment', r.answers.comment]);
+    const src = r.answers.source === 'terminal' ? ' · in the terminal' : '';
+    return '<details class="card past"><summary><span class="num">R' + r.round.round + '</span><strong>' + esc(r.round.title || r.round.type || 'Round') + '</strong><span class="pill">answered' + src + '</span></summary>' +
+      (r.round.notes ? '<div class="pad">' + md(r.round.notes) + '</div>' : '') +
+      '<dl>' + rows.map(x => '<div><dt>' + esc(x[0]) + '</dt><dd>' + esc(x[1]) + '</dd></div>').join('') + '</dl></details>';
+  }).join('');
+  if (html === lastHistory) return;
+  lastHistory = html;
+  $('history-wrap').hidden = !past.length;
+  $('history-sum').textContent = 'Earlier Rounds · ' + past.length;
+  $('history').innerHTML = html;
+  enhance($('history'));
+}
+function renderLog(decisions) {
+  const dec = (decisions || '').replace(/^# Decision log\s*/, '').trim();
+  let html, n;
+  if (dec) { html = '<div class="md">' + md(dec) + '</div>'; n = (dec.match(/^\s*[-*] /gm) || []).length; }
+  else {
+    const items = [];
+    rounds.forEach(r => {
+      if (!r.answers) return;
+      const byId = Object.fromEntries((r.round.questions || []).map(q => [q.id, q]));
+      (r.answers.answers || []).forEach(a => { if (a.kind !== 'skip' && byId[a.id]) items.push('<li><span class="rn">R' + r.round.round + '</span><span><strong>' + esc(byId[a.id].title) + '</strong>: ' + esc(describe(byId[a.id], a)) + '</span></li>'); });
+    });
+    n = items.length;
+    html = items.length ? '<ul>' + items.join('') + '</ul>' : '<div class="hint">None yet.</div>';
+  }
+  const full = '<span class="lbl">Decisions so far · ' + n + '</span>' + html;
+  if (full === lastLog) return;
+  lastLog = full;
+  $('log').innerHTML = full;
+  $('more-sum').textContent = 'Decisions so far · ' + n;
+  enhance($('log'));
+}
+
+function post(payload) {
+  fetch('/submit', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) })
+    .then(res => { if (!res.ok) throw new Error(res.status); poll(); })
+    .catch(e => setStatus('lost', 'Submit failed: ' + e.message));
+}
+function setStatus(s, text) { const el = $('status'); el.dataset.s = s; el.textContent = text; }
+
+function poll() {
+  fetch('/state', { credentials: 'same-origin', cache: 'no-store' }).then(r => r.json()).then(s => {
+    status = s.status;
+    setStatus(s.status, LABEL[s.status] || s.status);
+    rounds = s.rounds;
+    renderHistory();
+    renderLog(s.decisions);
+    const docs = s.docs || [];
+    $('docs').hidden = !docs.length;
+    $('docs-list').innerHTML = docs.map(d => '<code>' + esc(d) + '</code>').join('');
+    const last = rounds[rounds.length - 1];
+    if (s.done) { shown = null; current = null; return renderDone(s.done); }
+    if (last && !last.answers) {
+      if (shown === last.round.round) return;
+      shown = last.round.round; $('current').dataset.view = 'round-' + shown;
+      const r = last.round;
+      return r.type === 'shared-understanding' ? renderShared(r) : r.type === 'tickets' ? renderTickets(r) : renderQuestions(r);
+    }
+    shown = null; current = null;
+    if (last && last.round.type === 'shared-understanding' && HAND[last.answers.action] && s.status !== 'finished') {
+      setStatus('round-ready', 'Waiting for you in the terminal');
+      return renderHandoff(last.round, last.answers.action);
+    }
+    renderWaiting(s.status);
+  }).catch(() => setStatus('lost', 'Connection lost. Retrying…'));
+}
+poll(); setInterval(poll, 2000);
+</script>
+</body>
+</html>

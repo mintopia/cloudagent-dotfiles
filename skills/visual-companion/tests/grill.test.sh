@@ -19,7 +19,8 @@ mkdir -p "$W/bin"
 printf '#!/bin/sh\necho "$@" >> "%s/notify.log"\n' "$W" > "$W/bin/cloudagent"; chmod +x "$W/bin/cloudagent"
 export PATH="$W/bin:$PATH"
 
-OUT="$(bash "$SCRIPTS/start-server.sh" --project-dir "$P" --grill)"
+printf '#!/bin/sh\necho "$1" > "%s/opened"\n' "$W" > "$W/bin/opener"; chmod +x "$W/bin/opener"
+OUT="$(BRAINSTORM_OPEN_CMD="$W/bin/opener" bash "$SCRIPTS/start-server.sh" --project-dir "$P" --grill --open)"
 URL="$(jq -r .url <<<"$OUT")"; PORT="$(jq -r .port <<<"$OUT")"
 SDIR="$(jq -r .session_dir <<<"$OUT")"
 KEY="${URL##*key=}"
@@ -34,6 +35,7 @@ cat > "$SDIR/round-001.json" <<'JSON'
 JSON
 
 sleep 2.5
+ok "--open opens the keyed URL"         '[ "$(cat "$W/opened" 2>/dev/null)" = "$URL" ]'
 ok "new round triggers one notify with number and count" '[ "$(grep -c "Grill round 1 ready.*2 questions" "$W/notify.log")" = 1 ]'
 ok "page falls back to polling on connection loss" 'curl -s "$BASE/?key=$KEY" | grep -q "Connection lost"'
 ok "page renders with the key"          '[ "$(code "$BASE/?key=$KEY")" = 200 ]'
@@ -41,7 +43,9 @@ PAGE="$(curl -s "$BASE/?key=$KEY")"
 ok "page pins marked, highlight.js and mermaid" 'grep -q "marked@[0-9.]*/" <<<"$PAGE" && grep -q "highlight.js\|cdn-release@11.9.0" <<<"$PAGE" && grep -q "mermaid@10.9.1" <<<"$PAGE" && ! grep -qE "(marked|mermaid)@(latest|[0-9]+)/" <<<"$PAGE"'
 ok "page has dark and light code themes" 'grep -q "prefers-color-scheme: dark" <<<"$PAGE" && grep -q "github-dark.min.css" <<<"$PAGE"'
 ok "page supports visual blocks and mockup classes" 'grep -q "q.visual" <<<"$PAGE" && grep -q "\.mockup-body" <<<"$PAGE"'
-ok "page has accept-all, panel, decision log" 'PAGE="$(curl -s "$BASE/?key=$KEY")"; for m in accept-all id=\"panel\" id=\"log\" "Round comment" "max-width:640px"; do grep -q -- "$m" <<<"$PAGE" || exit 1; done'
+ok "page has accept-all, sticky sidebar, decision log" '(PAGE="$(curl -s "$BASE/?key=$KEY")"; for m in data-accept-all "<aside class=\"aside\" id=\"aside\"" "position: sticky" id=\"log\" "Round comment"; do grep -q -- "$m" <<<"$PAGE" || exit 1; done)'
+ok "page badges the recommended option"  'grep -q "o.recommended" <<<"$PAGE" && grep -q ">Recommended<" <<<"$PAGE"'
+ok "page uses the triage tokens and fonts" 'grep -q "IBM Plex Sans" <<<"$PAGE" && grep -q "#00877d" <<<"$PAGE" && grep -q ":root\[data-theme=\"dark\"\]" <<<"$PAGE"'
 ok "page script is valid JavaScript"    'curl -s "$BASE/?key=$KEY" | sed -n "/^<script>\$/,/^<\/script>/p" | sed "1d;\$d" > "$W/page.js" && node --check "$W/page.js"'
 ok "page rejected without the key"      '[ "$(code "$BASE/")" = 403 ]'
 ok "page rejected with a wrong key"     '[ "$(code "$BASE/?key=nope")" = 403 ]'
@@ -76,7 +80,7 @@ ok "restart keeps port and key"         '[ "$(jq -r .url <<<"$OUT2")" = "$URL" ]
 ok "restart keeps the session history"  '[ "$(curl -s "$BASE/state?key=$KEY" | jq ".rounds|length")" = 2 ]'
 
 sleep 2.5
-ok "restart does not re-notify"         '[ "$(wc -l < "$W/notify.log")" = 2 ]'
+ok "restart does not re-notify"         '[ "$(wc -l < "$W/notify.log" | tr -d " ")" = 2 ]'
 ok "restart page state carries the decision log" 'curl -s "$BASE/state?key=$KEY" | jq -e ".decisions|startswith(\"# Decision log\")" >/dev/null'
 ok "server info reports resumed"        '[ "$(jq -r .resumed <<<"$OUT2")" = true ] && [ "$(jq -r .resumed <<<"$OUT")" = false ]'
 ok "session has a decision log file"    '[ "$(jq -r .decision_log <<<"$OUT2")" = "$SDIR/decisions.md" ] && [ -f "$SDIR/decisions.md" ]'
@@ -98,7 +102,8 @@ ok "status offers the unfinished session" '[ "$(jq -r .unfinished <<<"$ST")" = "
 cat > "$SDIR/round-003.json" <<'JSON'
 {"round":3,"type":"shared-understanding","title":"Wrap up","summary":"- chose **files**"}
 JSON
-ok "page has end actions and keep-grilling note" 'PAGE="$(curl -s "$BASE/?key=$KEY")"; for m in shared-understanding "To spec" "To tickets" "Keep grilling" "End session" keep-note; do grep -q -- "$m" <<<"$PAGE" || exit 1; done'
+ok "page has end actions and keep-grilling note" '(PAGE="$(curl -s "$BASE/?key=$KEY")"; for m in shared-understanding "To spec" "To tickets" "Keep grilling" "End session" keep-note; do grep -q -- "$m" <<<"$PAGE" || exit 1; done)'
+ok "spec and tickets hand back to the terminal" 'PAGE="$(curl -s "$BASE/?key=$KEY")"; grep -q "/to-spec" <<<"$PAGE" && grep -q "/to-tickets" <<<"$PAGE" && grep -q "back to the terminal" <<<"$PAGE"'
 ok "shared round rejects an unknown action" '[ "$(code -X POST -H "x-grill-key: $KEY" -d "{\"round\":3,\"action\":\"nope\"}" "$BASE/submit")" = 400 ]'
 ok "keep-grilling without a note is rejected" '[ "$(code -X POST -H "x-grill-key: $KEY" -d "{\"round\":3,\"action\":\"keep-grilling\",\"note\":\" \"}" "$BASE/submit")" = 400 ]'
 ok "keep-grilling with a note is recorded" '[ "$(code -X POST -H "x-grill-key: $KEY" -d "{\"round\":3,\"action\":\"keep-grilling\",\"note\":\"dig into auth\"}" "$BASE/submit")" = 200 ] && jq -e ".action==\"keep-grilling\" and .note==\"dig into auth\" and .answers==[]" "$SDIR/answers-003.json" >/dev/null'
@@ -115,6 +120,7 @@ cat > "$SDIR/round-004.json" <<'JSON'
   {"id":"t3","title":"UI","blocked_by":["t1","t2"],"delivers":"Screens"}]}
 JSON
 ok "page has tickets controls and graph" 'PAGE="$(curl -s "$BASE/?key=$KEY")"; grep -q renderTickets <<<"$PAGE" && grep -qi "merge with" <<<"$PAGE" && grep -q Split <<<"$PAGE" && grep -q Approve <<<"$PAGE" && grep -q granularity <<<"$PAGE" && grep -q "graph TD" <<<"$PAGE"'
+ok "tickets round has accept all"         'curl -s "$BASE/?key=$KEY" | grep -q "data-approve-all"'
 ok "page script is still valid JavaScript" 'curl -s "$BASE/?key=$KEY" | sed -n "/^<script>\$/,/^<\/script>/p" | sed "1d;\$d" > "$W/page.js" && node --check "$W/page.js"'
 tsub() { code -X POST -H "x-grill-key: $KEY" -d "$1" "$BASE/submit"; }
 ok "tickets round needs every ticket decided" '[ "$(tsub "{\"round\":4,\"tickets\":[{\"id\":\"t1\",\"action\":\"approve\"}],\"granularity\":\"right\"}")" = 400 ]'

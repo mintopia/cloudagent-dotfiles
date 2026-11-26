@@ -27,10 +27,13 @@ for ((i = 0; i < ${#args[@]}; i++)); do
 done
 SLUG="$(basename "${PROJECT_DIR:-visual-companion}" | tr '[:upper:]' '[:lower:]' | tr -c 'a-z0-9\n-' '-' | tr -s '-' | sed 's/^-//; s/-$//' | cut -c1-40 | sed 's/-$//')"
 PREFIX="visual-companion"
-for a in "$@"; do [[ "$a" == "--grill" ]] && PREFIX="grill-ui"; done
+for a in "$@"; do
+  [[ "$a" == "--grill" ]] && PREFIX="grill-ui"
+  [[ "$a" == "--triage" ]] && PREFIX="triage-ui"
+done
 SESSION="${VC_TMUX_SESSION:-${PREFIX}-${SLUG:-project}}"
 TMP="${TMPDIR:-/tmp}"
-OUT="$(mktemp "$TMP/visual-companion-launch.XXXXXX.json")"
+OUT="$(mktemp "$TMP/visual-companion-launch.XXXXXX")"
 
 is_cloudagent() {
   [[ -n "${CLOUDAGENT_API_URL:-}" ]] && command -v cloudagent >/dev/null 2>&1
@@ -74,7 +77,7 @@ tmux kill-session -t "$SESSION" 2>/dev/null || true
 # Build a runner script so arg quoting survives the hand-off to tmux's shell. $$
 # is the runner's own PID; it owns the server and persists via `exec sleep
 # infinity`, so the watchdog's owner stays alive for the session's lifetime.
-RUN="$(mktemp "$TMP/visual-companion-run.XXXXXX.sh")"
+RUN="$(mktemp "$TMP/visual-companion-run.XXXXXX")"
 {
   echo '#!/usr/bin/env bash'
   echo 'export BRAINSTORM_OWNER_PID_OVERRIDE=$$'

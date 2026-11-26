@@ -307,6 +307,30 @@ fi
 echo
 
 # ---------------------------------------------------------------------------
+# Forgejo CLI (fj), used by the forgejo skill
+# ---------------------------------------------------------------------------
+
+FJ_VERSION="v0.7.0"
+info "Installing Forgejo CLI (fj)..."
+if command -v fj &>/dev/null; then
+  ok "Already installed: fj"
+elif [ "$(uname -s)" = "Darwin" ] && command -v brew &>/dev/null; then
+  if brew install forgejo-cli; then ok "Installed: fj (brew)"; else err "Failed to install forgejo-cli via brew"; fi
+elif [ "$(uname -s)" = "Linux" ]; then
+  fj_arch="$(uname -m)"; [ "$fj_arch" = "arm64" ] && fj_arch="aarch64"
+  mkdir -p "$HOME/.local/bin"
+  if curl -fsSL "https://codeberg.org/forgejo-contrib/forgejo-cli/releases/download/$FJ_VERSION/forgejo-cli-$fj_arch-linux.tar.gz" \
+      | tar xz -C "$HOME/.local/bin" fj; then
+    ok "Installed: fj $FJ_VERSION ($fj_arch)"
+  else
+    err "Failed to install fj $FJ_VERSION for $fj_arch"
+  fi
+else
+  err "No install method for fj on this platform"
+fi
+echo
+
+# ---------------------------------------------------------------------------
 # Statusline
 # ---------------------------------------------------------------------------
 
@@ -411,22 +435,25 @@ ok "Installed keybindings.json"
 echo
 
 # ---------------------------------------------------------------------------
-# AGENTS.md — append decision-memory block
+# AGENTS.md — sync shared rules
 # ---------------------------------------------------------------------------
+# Copies the shared-rules block from this repo's AGENTS.md into
+# ~/.claude/AGENTS.md, replacing any previous copy so rule changes propagate.
+# A legacy once-only "## Decision Memory" append is left alone.
 
-info "Updating user AGENTS.md..."
+info "Syncing shared rules into user AGENTS.md..."
 AGENTS_FILE="$CLAUDE_DIR/AGENTS.md"
-MARKER="## Decision Memory"
-
-if [ -f "$AGENTS_FILE" ] && grep -qF "$MARKER" "$AGENTS_FILE"; then
-  ok "Decision memory section already present in AGENTS.md"
-else
-  if [ ! -f "$AGENTS_FILE" ]; then
-    touch "$AGENTS_FILE"
-  fi
-  cat "$DOTFILES_DIR/config/agents-append.md" >> "$AGENTS_FILE"
-  ok "Appended decision memory section to AGENTS.md"
+RULES=$(sed -n '/<!-- shared-rules:start/,/<!-- shared-rules:end -->/p' "$DOTFILES_DIR/AGENTS.md")
+if [ -z "$RULES" ]; then
+  err "Shared-rules markers not found in $DOTFILES_DIR/AGENTS.md"
+  exit 1
 fi
+touch "$AGENTS_FILE"
+tmp=$(mktemp)
+sed '/<!-- shared-rules:start/,/<!-- shared-rules:end -->/d' "$AGENTS_FILE" > "$tmp"
+printf '%s\n' "$RULES" >> "$tmp"
+mv "$tmp" "$AGENTS_FILE"
+ok "Synced shared rules into AGENTS.md"
 echo
 
 # ---------------------------------------------------------------------------
@@ -462,6 +489,11 @@ for skill_dir in "$DOTFILES_DIR"/skills/*/; do
   ok "$action skill: $skill_name"
   INSTALLED_SKILLS+=("$skill_name")
 done
+
+mkdir -p "$HOME/.local/bin"
+chmod +x "$SKILLS_DIR/forgejo/scripts/forgejo.py"
+ln -sf "$SKILLS_DIR/forgejo/scripts/forgejo.py" "$HOME/.local/bin/forgejo"
+ok "Linked forgejo script into ~/.local/bin"
 
 # mattpocock/skills — install by explicit name. (mattpocock-skills also exists
 # as a plugin in claude-plugins-official, but the npx-where-possible rule keeps
@@ -612,7 +644,7 @@ fi
 echo "  Statusline:  ~/.claude/statusline-command.sh"
 echo "  Settings:    ~/.claude/settings.json"
 echo "  Keybindings: ~/.claude/keybindings.json"
-echo "  AGENTS.md:   decision memory layer"
+echo "  AGENTS.md:   shared rules"
 echo "  Git:         Jessica Smith <jess@mintopia.net>"
 # Derived from the DEPRECATED_* lists rather than hand-maintained, so the
 # summary tracks the lists automatically.

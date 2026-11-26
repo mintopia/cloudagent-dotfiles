@@ -1,0 +1,29 @@
+{
+  "epic": {
+    "title": "Prefix carving & next-free",
+    "description": "Interactive subnet carving plus next-free subnet/IP/in-category finders.",
+    "due_on": "2026-12-15"
+  },
+  "tickets": [
+    {
+      "id": "math",
+      "title": "Port IpMathService (CIDR math, containment, enumerate sub-prefixes)",
+      "body": ["Lift IpMathService from the firewall app.", "Add containsPrefix/containsAddress and enumerateSubPrefixes."],
+      "ready": "agent"
+    },
+    {
+      "id": "nextfree",
+      "title": "Next-free subnet / IP / in-category finders",
+      "body": "Within a routing domain, scoped to a prefix and optionally an IP Range category.",
+      "blocked_by": ["math"],
+      "ready": "agent"
+    },
+    {
+      "id": "carve-ui",
+      "title": "Subnet explorer + carve view (Livewire)",
+      "body": "Size selector (disable >32 subnets) and allocated/partial/available grid; see DESIGN.md.",
+      "blocked_by": ["math", "nextfree"],
+      "ready": "human"
+    }
+  ]
+}

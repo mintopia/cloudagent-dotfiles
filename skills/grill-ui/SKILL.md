@@ -46,14 +46,14 @@ Write `round-NNN.json` (zero-padded, next number) into `session_dir` with the fi
       "id": "q1",
       "title": "Which store?",
       "body": "Markdown body",
-      "options": [{"id": "a", "label": "SQLite"}, {"id": "b", "label": "Files"}],
+      "options": [{"id": "a", "label": "SQLite"}, {"id": "b", "label": "Files", "recommended": true}],
       "recommendation": "Files, because ..."
     }
   ]
 }
 ```
 
-`options`, `recommendation` and `visual` are optional. Question ids are unique within a Round.
+`options`, `recommendation` and `visual` are optional. Question ids are unique within a Round. Mark the option your `recommendation` points at with `"recommended": true`: the page badges it and selects it when the user accepts the recommendation.
 
 `notes`, `body` and `recommendation` render as Markdown, including fenced code, ` ```diff ` blocks and ` ```mermaid ` diagrams, and file or call trees as plain fenced blocks. `visual` is an HTML fragment shown under the body inside a mockup frame; use the mockup classes from `visual-companion` (`.split`, `.pros-cons`, `.placeholder`, `.mock-nav`, `.mock-button` and so on). Use it only for UI or layout choices. Notes stay visible alongside the Round after it is answered.
 
@@ -71,11 +71,11 @@ until [ -f "<session_dir>/answers-NNN.json" ]; do sleep 2; done; cat "<session_d
 
 ### Answering in the terminal
 
-If the user answers the open Round in the terminal instead, map their reply to every question of that Round and write `answers-NNN.json` yourself (file-creation tool, only if it does not exist), in the shape below with `"source": "terminal"` and a `submitted_at` timestamp. The page then shows the Round as answered in the terminal and the status moves to "Answered. Agent working". Use `text` for free-form replies, `accept` for "go with your recommendations", and `skip` for anything not addressed.
+If the user answers the open Round in the terminal instead, map their reply to every question of that Round and write `answers-NNN.json` yourself (file-creation tool, only if it does not exist), in the shape below with `"source": "terminal"` and a `submitted_at` timestamp. The page then shows the Round as answered in the terminal and the status moves to "Answered. Claude is working". Use `text` for free-form replies, `accept` for "go with your recommendations", and `skip` for anything not addressed.
 
-On the page, **Accept all recommendations** fills every untouched question that has a `recommendation`, so give each question one where you can. Submit stays disabled until every question is answered or skipped. A side panel (a top bar on phones) shows the Round number, answered / skipped / remaining counts, links to unanswered questions, and a log of decisions settled in earlier Rounds. Earlier Rounds appear collapsed with their answers.
+On the page, **Accept all recommendations** fills every untouched question that has a `recommendation`, so give each question one where you can. Submit stays disabled until every question is answered or skipped. A sidebar that stays in view while scrolling (a sticky strip on phones) shows progress, links to each question, Accept all and Submit, the decision log and the docs changed. Earlier Rounds appear collapsed above the current one.
 
-The page shows the status live (waiting for you, agent working, Round ready) by polling `/state` every 2 seconds, and shows "Connection lost. Retrying…" if the server is unreachable.
+The page shows the status live (waiting for you, Claude working, waiting in the terminal) by polling `/state` every 2 seconds, and shows "Connection lost. Retrying…" if the server is unreachable.
 
 ## Read the Submission
 
@@ -101,7 +101,7 @@ After folding in each Submission, append the decisions it settled to `decision_l
 
 ## Docs changed
 
-Only `grill-with-docs-ui` uses this. When it edits glossary or ADR files it writes their repo-relative paths as a JSON array to `docs-changed.json` in `session_dir`. The summary panel lists them and hides the section when the array is empty or the file is absent, so it never shows in `grill-me-ui`.
+Only `grill-with-docs-ui` uses this. When it edits glossary or ADR files it writes their repo-relative paths as a JSON array to `docs-changed.json` in `session_dir`. The sidebar lists them and hides the section when the array is empty or the file is absent, so it never shows in `grill-me-ui`.
 
 ## Shared understanding and end actions
 
@@ -119,8 +119,10 @@ The page shows the summary with four actions: To spec, To tickets, Keep grilling
 
 `action` is `to-spec`, `to-tickets`, `keep-grilling` or `end`. `keep-grilling` always has a non-empty `note`: dig into it in the next Round, then post a new Shared understanding Round when the frontier is empty again. If the user answers in the terminal, write `answers-NNN.json` with `action` (and `note`) yourself.
 
-- `to-spec`: invoke the Skill tool with `to-spec` at runtime (never copy it). Post its seam check as a normal `questions` Round and wait for the Submission as usual. Once the spec is published, write `done.json` with `{"spec_url": "<url>", "title": "<spec title>"}` into `session_dir`; the page then shows a Done page linking to it.
-- `to-tickets`: invoke the Skill tool with `to-tickets` at runtime (never copy it). Do not publish yet: post its proposed breakdown as a Tickets Round (below) and iterate until approved.
+`to-spec` and `to-tickets` are not model-invocable, so the user starts them. The page tells the user to run the command in the terminal; you print one line saying the same (`Run /to-spec to continue.`) and end your turn. Never copy either skill. When the user runs it, keep using this page:
+
+- `to-spec`: post its seam check as a normal `questions` Round and wait for the Submission as usual. Once the spec is published, write `done.json` with `{"spec_url": "<url>", "title": "<spec title>"}` into `session_dir`; the page then shows a Done page linking to it.
+- `to-tickets`: do not publish yet. Post its proposed breakdown as a Tickets Round (below) and iterate until approved.
 - `end`: go to Finish.
 
 ## Tickets Round
@@ -134,7 +136,7 @@ Post the `to-tickets` breakdown as `"type": "tickets"`. `id` is unique within th
    {"id": "t2", "title": "API", "blocked_by": ["t1"], "delivers": "Endpoints"}]}
 ```
 
-The page shows a card per ticket (title, blocked-by, what it delivers), a Mermaid graph of the blocking edges, per-ticket Approve / Merge with… / Split / Note controls and a granularity choice. The Submission carries them (`answers` is empty):
+The page shows a card per ticket (title, blocked-by, what it delivers), a Mermaid graph of the blocking edges, per-ticket Approve / Merge / Split / Note controls, a granularity choice, and **Accept all**, which approves every undecided ticket and sets granularity to About right if unset. The Submission carries them (`answers` is empty):
 
 ```json
 {"round": 8, "answers": [], "tickets": [{"id": "t1", "action": "approve"}, {"id": "t2", "action": "merge", "with": "t1"}, {"id": "t3", "action": "split", "note": "by screen"}],

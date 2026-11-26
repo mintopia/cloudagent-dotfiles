@@ -206,7 +206,8 @@ Stops the server; the project's http-forward stays so an open tab reconnects aft
 - `scripts/launch-persistent.sh` — keeps the server alive past the turn: tmux on Cloud Agent, Claude Code-owned elsewhere (use this to launch)
 - `scripts/start-companion.sh` / `scripts/stop-companion.sh` — Cloud Agent-aware wrappers
 - `scripts/grill-server.cjs` — grill mode (`--grill` on the launchers), used by the `grill-ui` skill; serves Rounds, records Submissions, session under `<project>/.grill/`
-- `scripts/start-server.sh` / `scripts/stop-server.sh` — upstream server (unmodified)
+- `scripts/triage-server.cjs` + `scripts/triage-page.html` — triage mode (`--triage` on the launchers), used by the `findings-triage` skill; serves `findings.json`, records per-finding decisions to `decisions.json`, session under `<project>/.triage/`
+- `scripts/start-server.sh` / `scripts/stop-server.sh` — upstream launcher (patched: `--grill` / `--triage` modes, `--status`, `--new`)
 - `scripts/server.cjs` — the watching web server (unmodified)
 - `scripts/frame-template.html` — frame CSS reference
 - `scripts/helper.js` — client script (patched: `ws://`→`wss://` on https pages)

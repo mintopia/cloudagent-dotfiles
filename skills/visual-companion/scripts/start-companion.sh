@@ -26,7 +26,9 @@ done
 # Per-project hostname: grill-<dir name>, lowercased to [a-z0-9-], trimmed, and
 # capped so the DNS label stays well under 63 chars.
 SLUG="$(basename "${PROJECT_DIR:-visual-companion}" | tr '[:upper:]' '[:lower:]' | tr -c 'a-z0-9\n-' '-' | tr -s '-' | sed 's/^-//; s/-$//' | cut -c1-40 | sed 's/-$//')"
-FORWARD_HOSTNAME="grill-${SLUG:-project}"
+FORWARD_PREFIX="grill"
+for a in "$@"; do [[ "$a" == "--triage" ]] && FORWARD_PREFIX="triage"; done
+FORWARD_HOSTNAME="${FORWARD_PREFIX}-${SLUG:-project}"
 
 # Detect a Cloud Agent workspace the same way the cloudagent skill/hooks and
 # install.sh do: the management API env var plus the CLI on PATH.

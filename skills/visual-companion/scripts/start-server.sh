@@ -16,10 +16,13 @@
 #                         after the user approves the visual companion).
 #   --grill               Serve the grill UI (grill-server.cjs) with its session
 #                         under <project-dir>/.grill/ instead of mockups.
-#   --grill-status        With --grill: print the newest unfinished grill session
-#                         as JSON (resume detection) and exit without starting.
-#   --new                 With --grill: start a fresh grill session instead of
-#                         resuming the newest unfinished one.
+#   --triage              Serve the findings triage UI (triage-server.cjs) with its
+#                         session under <project-dir>/.triage/ instead of mockups.
+#   --status              With --grill or --triage: print the newest unfinished
+#                         session as JSON (resume detection) and exit without
+#                         starting. --grill-status is the same.
+#   --new                 With --grill or --triage: start a fresh session instead
+#                         of resuming the newest unfinished one.
 #   --foreground          Run server in the current terminal (no backgrounding).
 #   --background          Force background mode (overrides Codex auto-foreground).
 
@@ -32,9 +35,9 @@ FORCE_BACKGROUND="false"
 BIND_HOST="127.0.0.1"
 URL_HOST=""
 IDLE_TIMEOUT_MINUTES=""
-GRILL="false"
-GRILL_STATUS="false"
-GRILL_NEW="false"
+MODE=""
+STATUS="false"
+NEW_SESSION="false"
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --project-dir)
@@ -54,15 +57,19 @@ while [[ $# -gt 0 ]]; do
       shift 2
       ;;
     --grill)
-      GRILL="true"
+      MODE="grill"
       shift
       ;;
-    --grill-status)
-      GRILL_STATUS="true"
+    --triage)
+      MODE="triage"
+      shift
+      ;;
+    --status|--grill-status)
+      STATUS="true"
       shift
       ;;
     --new)
-      GRILL_NEW="true"
+      NEW_SESSION="true"
       shift
       ;;
     --open)
@@ -149,34 +156,38 @@ kill_project_servers() {
 # Generate unique session directory
 SESSION_ID="$$-$(date +%s)"
 
-if [[ "$GRILL" == "true" ]]; then
+if [[ -n "$MODE" ]]; then
   if [[ -z "$PROJECT_DIR" ]]; then
-    echo '{"error": "--grill requires --project-dir"}'
+    echo "{\"error\": \"--$MODE requires --project-dir\"}"
     exit 1
   fi
-  GRILL_ROOT="${PROJECT_DIR}/.grill"
-  SESSION_DIR="$(newest_unfinished_session "$GRILL_ROOT")"
-  if [[ "$GRILL_STATUS" == "true" ]]; then
+  MODE_ROOT="${PROJECT_DIR}/.${MODE}"
+  SESSION_DIR="$(newest_unfinished_session "$MODE_ROOT")"
+  if [[ "$STATUS" == "true" ]]; then
     if [[ -z "$SESSION_DIR" ]]; then
-      echo '{"type":"grill-status","unfinished":null}'
-    else
+      echo "{\"type\":\"${MODE}-status\",\"unfinished\":null}"
+    elif [[ "$MODE" == "grill" ]]; then
       ROUNDS="$(ls "$SESSION_DIR"/round-*.json 2>/dev/null | wc -l | tr -d ' ')"
       ANSWERED="$(ls "$SESSION_DIR"/answers-*.json 2>/dev/null | wc -l | tr -d ' ')"
       node -e 'console.log(JSON.stringify({type: "grill-status", unfinished: process.argv[1], rounds: +process.argv[2], answered: +process.argv[3]}))' "$SESSION_DIR" "$ROUNDS" "$ANSWERED"
+    else
+      node -e 'console.log(JSON.stringify({type: "triage-status", unfinished: process.argv[1]}))' "$SESSION_DIR"
     fi
     exit 0
   fi
   RESUMED="true"
-  if [[ "$GRILL_NEW" == "true" || -z "$SESSION_DIR" ]]; then
-    SESSION_DIR="${GRILL_ROOT}/session-$(date +%Y%m%d-%H%M%S)"
+  if [[ "$NEW_SESSION" == "true" || -z "$SESSION_DIR" ]]; then
+    SESSION_DIR="${MODE_ROOT}/session-$(date +%Y%m%d-%H%M%S)"
     RESUMED="false"
   fi
   mkdir -p "$SESSION_DIR"
-  [[ -f "$SESSION_DIR/decisions.md" ]] || printf '# Decision log\n' > "$SESSION_DIR/decisions.md"
+  if [[ "$MODE" == "grill" ]]; then
+    [[ -f "$SESSION_DIR/decisions.md" ]] || printf '# Decision log\n' > "$SESSION_DIR/decisions.md"
+  fi
   export BRAINSTORM_RESUMED="$RESUMED"
-  export BRAINSTORM_PORT_FILE="${GRILL_ROOT}/.last-port"
-  export BRAINSTORM_TOKEN_FILE="${GRILL_ROOT}/.last-token"
-  SERVER_FILE="grill-server.cjs"
+  export BRAINSTORM_PORT_FILE="${MODE_ROOT}/.last-port"
+  export BRAINSTORM_TOKEN_FILE="${MODE_ROOT}/.last-token"
+  SERVER_FILE="${MODE}-server.cjs"
 elif [[ -n "$PROJECT_DIR" ]]; then
   SESSION_DIR="${PROJECT_DIR}/.visual-companion/brainstorm/${SESSION_ID}"
   # Persist the bound port and key per project so a restart reuses them and an
@@ -199,7 +210,7 @@ mkdir -p "${SESSION_DIR}/content" "$STATE_DIR"
 if [[ -n "$PROJECT_DIR" ]] && EXCLUDE="$(git -C "$PROJECT_DIR" rev-parse --git-path info/exclude 2>/dev/null)"; then
   [[ "$EXCLUDE" == /* ]] || EXCLUDE="${PROJECT_DIR}/${EXCLUDE}"
   mkdir -p "$(dirname "$EXCLUDE")"
-  for pat in .grill/ .visual-companion/; do
+  for pat in .grill/ .triage/ .visual-companion/; do
     grep -qxF "$pat" "$EXCLUDE" 2>/dev/null || echo "$pat" >> "$EXCLUDE"
   done
 fi
@@ -216,8 +227,8 @@ printf '%s\n' "$SERVER_ID" > "$SERVER_ID_FILE"
 chmod 600 "$SERVER_ID_FILE" 2>/dev/null || true
 
 # Kill any existing server
-if [[ "$GRILL" == "true" ]]; then
-  kill_project_servers "$GRILL_ROOT"
+if [[ -n "$MODE" ]]; then
+  kill_project_servers "$MODE_ROOT"
 fi
 if [[ -f "$PID_FILE" ]]; then
   old_pid=$(cat "$PID_FILE")

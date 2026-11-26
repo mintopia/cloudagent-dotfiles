@@ -67,6 +67,7 @@ plugin + marketplace (impeccable is now installed as a skill instead).
 - **comment-check** — Read-only comment-discipline gate (`/comment-check`). The check-only sibling of `no-comments`: dispatches a hostile `general-purpose` critic (persona in `references/comment-critic.md`) over a scope, then reports its `COMMENT-CHECK: PASS`/`FAIL` verdict verbatim. Flags narration, workaround sermons, commented-out corpses, and unsafe lint/TS suppressions; never edits code, so it works as a critic quality gate.
 - **consolidate-tests** — Verification-gated test consolidation (`/consolidate-tests`). Condenses a sprawling TDD-grown suite — hundreds of tiny single-assertion tests — into fewer, faster tests (parameterize, lift setup, merge near-duplicate files, share fixtures) while a baseline→consolidate→prove loop guarantees coverage and behavioral guarantees are unchanged (coverage-diff per file + deliberate source break, escalating to mutation score for high-stakes suites). `techniques.md` holds the before/after pattern catalog.
 - **deep-analysis** — Explicitly-invoked depth harness (`/deep-analysis`) that runs a diverge → refute → converge loop with fresh-context adversarial sub-agents, killing weak directions on majority-refute with Claude as final arbiter. For high-stakes design, architecture, and tradeoff calls where getting it right beats getting it fast.
+- **findings-triage** — Turns any findings report (audit, code review, security or UX review) into user-owned decisions. Claude writes `findings.json`; a local key-protected page (served by `visual-companion --triage`) shows each finding with Resolve (and which fix) or Allow, plus notes, saving to `decisions.json` as you go; **Send to Claude** hands back, and `scripts/collate.py` turns the decisions into Markdown for `/to-tickets`. Local server, not a claude.ai Artifact. See [ADR 0022](docs/decisions/0022-add-findings-triage-on-visual-companion.md).
 - **grill-me-codex** (+ family) — Two-act plan hardening (`/grill-me-codex`). Act 1 interviews you one question at a time until intent is locked (the `grill-with-docs-codex` variant additionally challenges your plan against `CONTEXT.md`/ADRs and updates them inline); Act 2 hands the plan to Codex for adversarial cross-model review, converging via `VERDICT:APPROVED`/`REVISE`. Installs `grill-me-codex`, `grill-with-docs-codex`, and `codex-plan-review` (which intentionally coexists with the custom `codex-review` skill above) via `npx skills add tsmura/grill-me-codex` from [tsmura's grill-me-codex](https://github.com/tsmura/grill-me-codex) (MIT); `codex-build` is skipped automatically (broken upstream `SKILL.md` YAML).
 - **impeccable** — Frontend design/critique skill (`/impeccable`) covering UX review, visual hierarchy, accessibility, theming, and reusable design systems. Moved from a plugin to a skill in v2 (it is a single self-contained skill with no MCP/hooks), installed via `npx skills add pbakaus/impeccable` from [pbakaus/impeccable](https://github.com/pbakaus/impeccable).
 - **mattpocock/skills** — All of [Matt Pocock's skills](https://github.com/mattpocock/skills) (MIT), installed via `npx skills add mattpocock/skills --skill '*' -g -y --copy`.
@@ -89,7 +90,7 @@ A curated subset of [pstack](https://github.com/cursor/plugins/tree/main/pstack)
   - **create-verification-skill** / **maintain-verification-skill** — generate and maintain a per-repo skill that drives the app like a user (playwright for UI/web).
   - **reflect** — spawn review subagents over the transcript and route each learning into an edit on an existing skill.
 
-The five cherry-picked pstack **principles** (type-system discipline, model the domain, idempotency, prove it works, guard the context window) are encoded as always-apply notes in `config/agents-append.md`, not installed as skills.
+The five cherry-picked pstack **principles** (type-system discipline, model the domain, idempotency, prove it works, guard the context window) are encoded as always-apply rules in the shared-rules block of `AGENTS.md`, not installed as skills.
 
 #### ask-jess
 
@@ -142,7 +143,6 @@ wired it into `~/.claude/settings.json`, the script unwires it and deletes
 ├── config/
 │   ├── settings.json                       # Claude Code settings (incl. active outputStyle)
 │   ├── keybindings.json                    # Keybinding overrides
-│   ├── agents-append.md                    # Decision memory (appended to ~/.claude/AGENTS.md)
 │   └── output-styles/i-have-adhd.md        # "I Have ADHD" output style
 ├── hooks/
 │   ├── cloudagent-skill.sh                 # SessionStart: load the cloudagent skill
@@ -156,6 +156,10 @@ wired it into `~/.claude/settings.json`, the script unwires it and deletes
 │   │   ├── SKILL.md                        # Verification-gated test consolidation loop
 │   │   └── techniques.md                   # Before/after consolidation pattern catalog
 │   ├── deep-analysis/SKILL.md              # Diverge→refute→converge depth harness
+│   ├── findings-triage/
+│   │   ├── SKILL.md                        # Findings → Resolve/Allow decisions → collate → tickets
+│   │   ├── scripts/collate.py              # decisions.json + findings.json → Markdown
+│   │   └── tests/collate.test.sh
 │   ├── pickup/
 │   │   ├── SKILL.md                        # /pickup session recap from artifacts
 │   │   └── scripts/extract_session.py      # Session JSONL extractor
@@ -174,10 +178,12 @@ wired it into `~/.claude/settings.json`, the script unwires it and deletes
 │           ├── start-companion.sh          # Cloud Agent-aware launcher (auto http-forward)
 │           ├── stop-companion.sh           # Teardown: remove forward + stop server
 │           ├── helper.js                   # Client script (patched ws://→wss:// on https)
+│           ├── grill-server.cjs            # Grill mode server (--grill)
+│           ├── triage-server.cjs           # Triage mode server (--triage)
+│           ├── triage-page.html            # Triage UI page
 │           └── …                           # server.cjs + start/stop-server + frame-template (upstream)
-├── decision-memory/
-│   ├── decision-memory.md                  # How the decision memory system works
-│   └── example-adr.md                      # ADR template
+├── AGENTS.md                               # Home rules; shared-rules block synced to ~/.claude/AGENTS.md
+├── repos/                                  # Pointers to child repos, one file per area
 └── docs/decisions/
     └── 0001-serve-js-html-via-http-forward.md  # Use web server for interactive HTML
 ```
