@@ -47,6 +47,7 @@ test_antigravity_only_off_cloudagent() {
   ok "installs local skills to ~/.agents/skills" '[ -f "$h/.agents/skills/adr/SKILL.md" ] && [ -f "$h/.agents/skills/visual-companion/scripts/launch-persistent.sh" ]'
   ok "skips cloudagent skill off Cloud Agent" '[ ! -d "$h/.agents/skills/cloudagent" ]'
   ok "does not create ~/.claude/settings.json" '[ ! -e "$h/.claude/settings.json" ]'
+  ok "does not create ~/.claude/CLAUDE.md" '[ ! -e "$h/.claude/CLAUDE.md" ]'
   ok "does not install i-have-adhd to Antigravity" '[ ! -e "$h/.claude/output-styles/i-have-adhd.md" ] && ! grep -q "I Have ADHD" "$h/.gemini/config/AGENTS.md"'
   ok "syncs shared-rules into ~/.gemini/config/AGENTS.md" 'grep -q "<!-- shared-rules:start" "$h/.gemini/config/AGENTS.md" && grep -q "# Existing rules" "$h/.gemini/config/AGENTS.md"'
   ok "registers jcodemunch in mcp_config.json preserving existing" 'jq -e ".mcpServers.jcodemunch.command == \"jcodemunch-mcp\" and .mcpServers.existing.command == \"foo\"" "$h/.gemini/config/mcp_config.json" >/dev/null'
@@ -113,6 +114,9 @@ test_auto_target_detection() {
   make_isolated_bin_with_stubs "$b5" "$l5" claude npx npm pipx fj git codex
   env -i HOME="$h5" PATH="$b5" bash "$INSTALL" >/dev/null 2>&1
   ok "auto-detects Claude-only when only claude is present" '[ -f "$h5/.claude/settings.json" ] && [ ! -e "$h5/.gemini/config/AGENTS.md" ]'
+
+  env -i HOME="$h5" PATH="$b5" bash "$INSTALL" >/dev/null 2>&1
+  ok "user CLAUDE.md imports AGENTS.md exactly once after re-install" '[ "$(grep -cx "@AGENTS.md" "$h5/.claude/CLAUDE.md")" -eq 1 ]'
 }
 
 test_antigravity_only_off_cloudagent

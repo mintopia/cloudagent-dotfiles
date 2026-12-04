@@ -17,6 +17,12 @@
 - Model the domain in data structures, not scattered conditionals.
 - Make operations idempotent across partial runs, crashes and retries.
 
+### Headless Chrome
+- `/tmp` is RAM-backed tmpfs; leaked Chrome profiles and temp files have OOM-killed the whole workspace.
+- Launch Chrome/Chromium (Playwright, Puppeteer, CDP, `--headless`) in its own dir: `d=$(mktemp -d)`, then run it with `TMPDIR=$d` and `--user-data-dir=$d/profile`.
+- Close the browser in a `finally` or `trap`, then `rm -rf "$d"`, on failure too.
+- Before finishing, delete stray `/tmp/.com.google.Chrome.*`, `/tmp/com.google.Chrome.*`, `/tmp/scoped_dir*` and Chrome profile dirs you created that no running process uses.
+
 ### Quality gate
 - Red/green TDD for new behaviour and bug fixes.
 - Before commit: formatter, linter, static analysis and tests pass at the repo's level. The repo's AGENTS.md names commands and any coverage bar.

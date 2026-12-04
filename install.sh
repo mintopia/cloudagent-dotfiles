@@ -529,6 +529,16 @@ sync_shared_rules() {
 info "Syncing shared rules into user AGENTS.md..."
 if [ "$INSTALL_CLAUDE" = true ]; then sync_shared_rules "$CLAUDE_DIR/AGENTS.md"; fi
 if [ "$INSTALL_AGY" = true ]; then sync_shared_rules "$GEMINI_CONFIG_DIR/AGENTS.md"; fi
+
+# Claude Code loads ~/.claude/CLAUDE.md, never AGENTS.md, so import it from there.
+if [ "$INSTALL_CLAUDE" = true ]; then
+  USER_CLAUDE_MD="$CLAUDE_DIR/CLAUDE.md"
+  touch "$USER_CLAUDE_MD"
+  if ! grep -qx '@AGENTS.md' "$USER_CLAUDE_MD"; then
+    printf '@AGENTS.md\n' >> "$USER_CLAUDE_MD"
+  fi
+  ok "User CLAUDE.md imports AGENTS.md"
+fi
 echo
 
 # ---------------------------------------------------------------------------
