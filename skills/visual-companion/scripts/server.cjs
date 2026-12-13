@@ -155,32 +155,37 @@ const MIME_TYPES = {
 
 // ========== Templates and Constants ==========
 
+const AE_HEAD = `<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="/ae/assets/favicon.svg">
+<link rel="stylesheet" href="/ae/css/applied-entropy.css">
+<style>
+.ae-page { max-width: 640px; margin: 0 auto; padding: 72px var(--ae-gutter); }
+.ae-page img { width: 40px; height: 40px; margin-bottom: 24px; }
+.ae-page h1 { font-size: var(--ae-text-page); line-height: 1.1; letter-spacing: -0.02em; }
+.ae-page p { color: var(--ae-muted); }
+.logo-dark { display: none !important; }
+@media (prefers-color-scheme: dark) { .logo-light { display: none !important; } .logo-dark { display: block !important; } }
+</style>`;
+const AE_MARK = `<img class="logo-light" src="/ae/assets/mark-small.svg" alt=""><img class="logo-dark" src="/ae/assets/mark-small-reversed.svg" alt="">`;
+
 function waitingPage() {
   return renderBranding(`<!DOCTYPE html>
-<html>
-<head><meta charset="utf-8"><title>Brainstorm Companion</title>
-<style>
-body { font-family: system-ui, sans-serif; padding: 2rem; max-width: 800px; margin: 0 auto; }
-h1 { color: #333; } p { color: #666; }
-.brand { display: flex; align-items: center; min-width: 0; overflow: hidden; margin-bottom: 1.5rem; color: #666; font-size: 0.9rem; line-height: 1; }
-.brand a { color: inherit; text-decoration: none; display: flex; align-items: center; gap: 0.5rem; min-width: 0; max-width: 100%; line-height: 1; }
-.brand-copy { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 1; transform: translateY(-1px); }
-.brand-logo { display: block; height: 1em; width: auto; max-width: 180px; filter: invert(1); }
-</style>
+<html lang="en-GB">
+<head><meta charset="utf-8"><title>Visual Companion</title>
+${AE_HEAD}
 </head>
-<body><!-- BRANDING --><h1>Brainstorm Companion</h1>
-<p>Waiting for the agent to push a screen...</p></body></html>`);
+<body><hr class="ae-spectrum-rule"><main class="ae-page"><!-- BRANDING -->${AE_MARK}<h1>Visual Companion</h1>
+<p>Waiting for the agent to push a screen...</p></main></body></html>`);
 }
 
 const FORBIDDEN_PAGE = `<!DOCTYPE html>
-<html>
+<html lang="en-GB">
 <head><meta charset="utf-8"><title>Session key required</title>
-<style>body { font-family: system-ui, sans-serif; padding: 2rem; max-width: 800px; margin: 0 auto; }
-h1 { color: #333; } p { color: #666; } code { background: #f0f0f0; padding: 0.1em 0.3em; border-radius: 4px; }</style>
+${AE_HEAD}
 </head>
-<body><h1>Session key required</h1>
+<body><hr class="ae-spectrum-rule"><main class="ae-page">${AE_MARK}<h1>Session key required</h1>
 <p>This page needs the full URL your coding agent gave you, including the
-<code>?key=&hellip;</code> part. Copy the complete URL and open it again.</p></body></html>`;
+<code>?key=&hellip;</code> part. Copy the complete URL and open it again.</p></main></body></html>`;
 
 function bootstrapPage(key) {
   const jsonKey = JSON.stringify(String(key));
@@ -196,6 +201,7 @@ location.replace('/');
 </html>`;
 }
 
+const { serveAe } = require('./ae-static.cjs');
 const frameTemplate = fs.readFileSync(path.join(__dirname, 'frame-template.html'), 'utf-8');
 const helperScript = fs.readFileSync(path.join(__dirname, 'helper.js'), 'utf-8');
 const helperInjection = '<script>\n' + helperScript + '\n</script>';
@@ -352,6 +358,7 @@ function readBody(req, maxBytes = 1024 * 1024) {
 }
 
 function handleRequest(req, res) {
+  if (serveAe(pathnameOf(req.url), res)) return;
   if (!isAuthorized(req)) {
     res.writeHead(403, securityHeaders({ 'Content-Type': 'text/html; charset=utf-8' }));
     res.end(FORBIDDEN_PAGE);

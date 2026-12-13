@@ -181,7 +181,8 @@ wired it into `~/.claude/settings.json`, the script unwires it and deletes
 │           ├── grill-server.cjs            # Grill mode server (--grill)
 │           ├── triage-server.cjs           # Triage mode server (--triage)
 │           ├── triage-page.html            # Triage UI page
-│           └── …                           # server.cjs + start/stop-server + frame-template (upstream)
+│           ├── ae-static.cjs + ae/         # Vendored Applied Entropy CSS, fonts, mark (served at /ae/)
+│           └── …                           # server.cjs + start/stop-server + frame-template (upstream, AE-styled)
 ├── AGENTS.md                               # Home rules; shared-rules block synced to ~/.claude/AGENTS.md
 ├── repos/                                  # Pointers to child repos, one file per area
 └── docs/decisions/

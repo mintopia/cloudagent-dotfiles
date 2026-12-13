@@ -55,7 +55,7 @@ Write `round-NNN.json` (zero-padded, next number) into `session_dir` with the fi
 
 `options`, `recommendation` and `visual` are optional. Question ids are unique within a Round. Mark the option your `recommendation` points at with `"recommended": true`: the page badges it and selects it when the user accepts the recommendation.
 
-`notes`, `body` and `recommendation` render as Markdown, including fenced code, ` ```diff ` blocks and ` ```mermaid ` diagrams, and file or call trees as plain fenced blocks. `visual` is an HTML fragment shown under the body inside a mockup frame; use the mockup classes from `visual-companion` (`.split`, `.pros-cons`, `.placeholder`, `.mock-nav`, `.mock-button` and so on). Use it only for UI or layout choices. Notes stay visible alongside the Round after it is answered.
+`notes`, `body` and `recommendation` render as Markdown, including fenced code, ` ```diff ` blocks and ` ```mermaid ` diagrams, and file or call trees as plain fenced blocks. `visual` is an HTML fragment shown under the body inside a mockup frame; use the mockup classes from `visual-companion` (`.split`, `.pros-cons`, `.placeholder`, `.mock-nav`, `.mock-button` and so on) and the Applied Entropy `ae-*` components and `--ae-*` tokens the page loads; follow the brand rules in `visual-companion`'s Styling section. Use it only for UI or layout choices. Notes stay visible alongside the Round after it is answered.
 
 The server sends a `cloudagent notify` for each new Round (number and question count) by itself. Print only one terminal line per Round: the round number, question count and URL. Do not repeat the questions in the terminal.
 

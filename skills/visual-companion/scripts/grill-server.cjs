@@ -5,6 +5,7 @@ const http = require('http');
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
+const { serveAe } = require('./ae-static.cjs');
 const { exec, execFile } = require('child_process');
 
 const SESSION_DIR = process.env.BRAINSTORM_DIR || '/tmp/grill';
@@ -170,6 +171,7 @@ let lastActivity = Date.now();
 const server = http.createServer((req, res) => {
   lastActivity = Date.now();
   const url = new URL(req.url, 'http://localhost');
+  if (serveAe(url.pathname, res)) return;
   if (!authorized(req, url.searchParams)) return send(res, 403, 'text/html', FORBIDDEN);
 
   const cookie = `${cookieName}=${TOKEN}; Path=/; HttpOnly; SameSite=Strict; Max-Age=2592000`;

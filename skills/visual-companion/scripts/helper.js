@@ -83,11 +83,11 @@
     el.id = 'bs-tombstone';
     el.style.cssText = 'position:fixed;inset:0;z-index:99999;display:flex;' +
       'align-items:center;justify-content:center;padding:2rem;text-align:center;' +
-      'background:rgba(20,20,22,0.92);color:#f5f5f7;font-family:system-ui,sans-serif';
+      'background:rgb(11 13 23 / 0.92);color:#EEF1F6;font-family:"Red Hat Text",system-ui,sans-serif';
     el.innerHTML = '<div style="max-width:480px">' +
-      '<h2 style="margin:0 0 .5rem;font-weight:600">Companion paused</h2>' +
+      '<h2 style="margin:0 0 .5rem;font:800 28px/1.1 \'Red Hat Display\',system-ui,sans-serif">Companion paused</h2>' +
       '<p style="margin:0;opacity:.85">The visual companion has stopped. ' +
-      'Ask your coding agent to bring it back — this page reconnects automatically.</p></div>';
+      'Ask your coding agent to bring it back; this page reconnects automatically.</p></div>';
     if (document.body) document.body.appendChild(el);
   }
 

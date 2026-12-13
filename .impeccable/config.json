@@ -1,0 +1,26 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "pulsing-dot",
+        "value": "*",
+        "files": [
+          "skills/visual-companion/scripts/frame-template.html"
+        ],
+        "createdAt": "2026-12-13T17:06:31.272Z",
+        "reason": "Static dot, no animation; shows live WebSocket connection state set by helper.js"
+      },
+      {
+        "rule": "side-tab",
+        "value": "*",
+        "files": [
+          "skills/visual-companion/scripts/frame-template.html"
+        ],
+        "createdAt": "2026-12-13T17:06:31.287Z",
+        "reason": "Only side border is the 1px neutral divider on the .mock-sidebar wireframe block, not an accent bar"
+      }
+    ]
+  }
+}

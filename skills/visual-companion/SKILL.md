@@ -155,9 +155,23 @@ the server then serves it as-is (just injecting the helper script).
 
 No `<html>`, CSS, or `<script>` needed — the server provides all of it.
 
-## CSS Classes Available
+## Styling: Applied Entropy
 
-The frame template (`scripts/frame-template.html`) provides:
+Every page (frame, grill, triage) uses the Applied Entropy brand: the vendored
+library at `/ae/css/applied-entropy.css` (tokens `--ae-*`, components `ae-*`),
+icons at `/ae/css/applied-entropy-icons.css` (`<i class="ae-i ae-i-check" aria-hidden="true"></i>`),
+Red Hat fonts and the flask mark under `/ae/assets/`. Source: `ae-branding`
+(`DESIGN.md`, `components/*.html`). In fragments:
+
+- Style with `--ae-*` tokens and `ae-*` components (`ae-btn ae-btn--primary`, `ae-badge`,
+  `ae-alert--info`, `ae-input`, `ae-card`, `ae-table`), not hard-coded colours or fonts.
+- Cyan is the only interactive colour, with Ink text; one primary action per screen.
+- The spectrum never goes behind text or inside a component; for distinct data
+  categories use `--ae-cat-1` to `--ae-cat-8` with a label.
+- Red Hat Mono only for code, paths and hex values. Sentence-case labels, no uppercase eyebrows.
+- Flat surfaces with 1px borders; radii 6px controls, 10px cards; no hover lift or shadows.
+
+The frame template (`scripts/frame-template.html`) also provides:
 
 - **Options (A/B/C):** `.options` > `.option[data-choice][onclick="toggleSelect(this)"]`
   > `.letter` + `.content`. Add `data-multiselect` to `.options` for multi-select.
@@ -208,6 +222,7 @@ Stops the server; the project's http-forward stays so an open tab reconnects aft
 - `scripts/grill-server.cjs` — grill mode (`--grill` on the launchers), used by the `grill-ui` skill; serves Rounds, records Submissions, session under `<project>/.grill/`
 - `scripts/triage-server.cjs` + `scripts/triage-page.html` — triage mode (`--triage` on the launchers), used by the `findings-triage` skill; serves `findings.json`, records per-finding decisions to `decisions.json`, session under `<project>/.triage/`
 - `scripts/start-server.sh` / `scripts/stop-server.sh` — upstream launcher (patched: `--grill` / `--triage` modes, `--status`, `--new`)
-- `scripts/server.cjs` — the watching web server (unmodified)
-- `scripts/frame-template.html` — frame CSS reference
+- `scripts/server.cjs` — the watching web server (patched: `/ae/` route and branded waiting/key pages)
+- `scripts/frame-template.html` — frame CSS reference (Applied Entropy)
+- `scripts/ae-static.cjs` + `scripts/ae/` — vendored Applied Entropy CSS, icons, fonts and mark, served at `/ae/` by all three servers
 - `scripts/helper.js` — client script (patched: `ws://`→`wss://` on https pages)

@@ -78,6 +78,12 @@ mkdir -p "$W/plain"
 OUTP="$(env -u CLOUDAGENT_API_URL PATH="$W/bin:$PATH" STORE="$STORE" bash "$SCRIPTS/start-companion.sh" --project-dir "$W/plain")"
 ok "outside Cloud Agent: no cloudagent calls" '[ "$(wc -l < "$STORE.log")" -eq "$before" ]'
 ok "outside Cloud Agent: localhost url"       '[[ "$(jq -r .url <<<"$OUTP")" == http://localhost:* ]]'
+BASE="http://localhost:$(jq -r .port <<<"$OUTP")"
+code() { curl -s -o /dev/null -w '%{http_code}' "$@"; }
+ok "serves the AE stylesheet"       '[ "$(code "$BASE/ae/css/applied-entropy.css")" = 200 ] && curl -sI "$BASE/ae/css/applied-entropy.css" | grep -qi "content-type: text/css"'
+ok "serves the AE fonts"            '[ "$(code "$BASE/ae/fonts/RedHatText%5Bwght%5D.woff2")" = 200 ]'
+ok "AE route refuses traversal"     '[ "$(code --path-as-is "$BASE/ae/../server.cjs")" != 200 ] && [ "$(code "$BASE/ae/nope.css")" = 404 ]'
+ok "frame links the AE stylesheet"  'echo "<p>x</p>" > "$(jq -r .screen_dir <<<"$OUTP")/a.html" && curl -s "$BASE/?key=$(jq -r .url <<<"$OUTP" | sed "s/.*key=//")" >/dev/null; curl -s -b "brainstorm-key-$(jq -r .port <<<"$OUTP")=$(jq -r .url <<<"$OUTP" | sed "s/.*key=//")" "$BASE/" | grep -q "/ae/css/applied-entropy.css"'
 
 # launch-persistent.sh outside Cloud Agent: no tmux, server outlives the launch.
 mkdir -p "$W/laptop"
