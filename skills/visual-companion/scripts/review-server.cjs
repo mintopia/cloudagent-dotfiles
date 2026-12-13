@@ -85,6 +85,7 @@ function projectFile(rel) {
   let real;
   try { real = fs.realpathSync(path.join(PROJECT_REAL, ...parts)); } catch (e) { return null; }
   if (!real.startsWith(PROJECT_REAL + path.sep)) return null;
+  if (path.relative(PROJECT_REAL, real).split(path.sep).some(p => p.startsWith('.'))) return null;
   return fs.statSync(real).isFile() ? real : null;
 }
 
@@ -195,7 +196,7 @@ function snapshot() {
   return { status, mockups, mockups_error: error, comments: db.comments, batch, revision: db.applied.length, revision_error: revisionError, finished };
 }
 
-const text = v => typeof v === 'string' && v.trim() ? v : null;
+const nonBlank = v => typeof v === 'string' && v.trim() ? v : null;
 
 function checkPin(p) {
   if (p === null) return null;
@@ -214,7 +215,7 @@ const MUTATIONS = {
     if (!WIDTHS.includes(b.width)) return [400, { error: `width must be one of ${WIDTHS.join(', ')}` }];
     const pinError = checkPin(b.pin === undefined ? null : b.pin);
     if (pinError) return [400, { error: pinError }];
-    if (!text(b.text)) return [400, { error: 'text is required' }];
+    if (!nonBlank(b.text)) return [400, { error: 'text is required' }];
     const pin = b.pin ? { selector: b.pin.selector, x: b.pin.x, y: b.pin.y, excerpt: b.pin.excerpt.slice(0, 2000) } : null;
     const at = now();
     const c = { id: 'c' + db.next++, mockup: b.mockup, loc: b.loc, width: b.width, pin, state: 'open', batches: [], thread: [{ from: 'user', text: b.text, at }], created_at: at };
@@ -225,7 +226,7 @@ const MUTATIONS = {
     const c = db.comments.find(x => x.id === b.id);
     if (!c) return [400, { error: 'unknown comment' }];
     if (c.state !== 'open') return [409, { error: 'only open comments can be edited' }];
-    if (!text(b.text)) return [400, { error: 'text is required' }];
+    if (!nonBlank(b.text)) return [400, { error: 'text is required' }];
     c.thread[c.thread.length - 1].text = b.text;
     return [200, { comment: c }];
   },
@@ -242,7 +243,7 @@ const MUTATIONS = {
     if (c.state !== 'replied') return [409, { error: 'only comments with a reply can be resolved or answered' }];
     if (b.action === 'resolve') c.state = 'resolved';
     else if (b.action === 'reply') {
-      if (!text(b.text)) return [400, { error: 'text is required' }];
+      if (!nonBlank(b.text)) return [400, { error: 'text is required' }];
       c.thread.push({ from: 'user', text: b.text, at: now() });
       c.state = 'open';
     } else return [400, { error: 'action must be resolve or reply' }];
@@ -294,7 +295,9 @@ function handleMutation(req, res, name) {
 
 function handleFinish(req, res) {
   readBody(req, res, () => {
+    if (fs.existsSync(FINISHED_FILE)) return sendJson(res, 409, { error: 'the review is finished' });
     const { db } = current();
+    if (inFlight(db)) return sendJson(res, 409, { error: 'a batch is still with Claude' });
     const count = st => db.comments.filter(c => c.state === st).length;
     const record = { finished_at: now(), total: db.comments.length, resolved: count('resolved'), unresolved: db.comments.filter(c => c.state !== 'resolved').map(c => c.id) };
     try { writeJsonAtomic(FINISHED_FILE, record); } catch (e) { return sendJson(res, 500, { error: 'could not save' }); }
@@ -306,8 +309,9 @@ function readBody(req, res, cb) {
   let body = '';
   let tooBig = false;
   req.on('data', c => {
+    if (tooBig) return;
     body += c;
-    if (body.length > MAX_BODY) { tooBig = true; req.destroy(); }
+    if (body.length > MAX_BODY) { tooBig = true; sendJson(res, 413, { error: 'body too large' }); }
   });
   req.on('end', () => {
     if (tooBig) return;
@@ -344,12 +348,19 @@ function handleReview(req, res, url) {
 }
 
 // The site sees its own host and origin, and never the review key.
+function withoutKey(pathAndQuery) {
+  const u = new URL(pathAndQuery, 'http://x');
+  if (!u.searchParams.has('key')) return pathAndQuery;
+  u.searchParams.delete('key');
+  return u.pathname + u.search + u.hash;
+}
+
 function siteHeaders(req, target) {
   const h = Object.assign({}, req.headers);
   h.host = target.host;
   if (h.origin) h.origin = target.origin;
   if (h.referer) {
-    try { const r = new URL(h.referer); h.referer = target.origin + r.pathname + r.search; } catch (e) { delete h.referer; }
+    try { const r = new URL(h.referer); h.referer = target.origin + withoutKey(r.pathname + r.search); } catch (e) { delete h.referer; }
   }
   const kept = (h.cookie || '').split(';').map(c => c.trim()).filter(c => c && !c.startsWith(cookieName + '='));
   if (kept.length) h.cookie = kept.join('; '); else delete h.cookie;
@@ -366,7 +377,7 @@ function localise(location, target) {
 function proxy(req, res, site) {
   const target = new URL(site);
   const up = (target.protocol === 'https:' ? https : http).request({
-    protocol: target.protocol, hostname: target.hostname, port: target.port, method: req.method, path: req.url,
+    protocol: target.protocol, hostname: target.hostname, port: target.port, method: req.method, path: withoutKey(req.url),
     headers: siteHeaders(req, target), servername: target.hostname
   }, upRes => {
     const h = Object.assign({}, upRes.headers);
@@ -391,7 +402,7 @@ function proxyUpgrade(req, sock, head, site) {
   const up = target.protocol === 'https:'
     ? tls.connect({ host: target.hostname, port, servername: target.hostname })
     : net.connect(port, target.hostname);
-  const lines = [`${req.method} ${req.url} HTTP/1.1`];
+  const lines = [`${req.method} ${withoutKey(req.url)} HTTP/1.1`];
   for (const [k, v] of Object.entries(siteHeaders(req, target))) for (const x of [].concat(v)) lines.push(`${k}: ${x}`);
   up.write(lines.join('\r\n') + '\r\n\r\n');
   if (head && head.length) up.write(head);

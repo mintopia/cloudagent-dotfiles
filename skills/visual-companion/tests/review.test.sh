@@ -51,6 +51,8 @@ ok "serves sibling assets"               'curl -sI "$R/files/docs/mockups/keys/s
 ok "file route refuses traversal"        '[ "$(code --path-as-is "$R/files/../../etc/passwd?key=$KEY")" = 404 ] && [ "$(code "$R/files/%2e%2e/%2e%2e/etc/passwd?key=$KEY")" = 404 ]'
 ok "file route refuses dot folders"      '[ "$(code "$R/files/.secret/env?key=$KEY")" = 404 ] && [ "$(code "$R/files/.git/config?key=$KEY")" = 404 ]'
 ok "file route refuses symlinks out"     'ln -s /etc "$P/docs/etc" && [ "$(code "$R/files/docs/etc/hosts?key=$KEY")" = 404 ]'
+ok "file route refuses symlinks into dot folders" 'ln -s ../.secret "$P/docs/sec" && [ "$(code "$R/files/docs/sec/env?key=$KEY")" = 404 ]'
+ok "oversized bodies get 413"            '[ "$(head -c 300000 /dev/zero | tr "\0" a | curl -s -o /dev/null -w "%{http_code}" -X POST --data-binary @- "$R/comment?key=$KEY")" = 413 ]'
 
 echo '{nope' > "$SDIR/mockups.json"
 ok "invalid mockups JSON is reported"    '[ "$(state | jq -r "[.status, .mockups_error] | join(\" \")")" = "waiting-for-mockups mockups.json is not valid JSON" ]'
@@ -99,15 +101,18 @@ ok "second batch carries reopened and new" '[ "$(post send "{}")" = 200 ] && [ "
 echo '{"batch":2,"replies":[{"id":"c2","kind":"changed","text":"Stacked under 768"},{"id":"c5","kind":"declined","text":"Text is clearer here"}]}' > "$SDIR/revision-002.json"
 ok "second revision applies"             '[ "$(state | jq -r "[.revision, (.comments|map(.state)|join(\",\"))] | join(\" \")")" = "2 resolved,replied,replied" ]'
 ok "nothing open means nothing to send"  '[ "$(post send "{}")" = 409 ]'
+ok "finish waits for a batch with Claude" '[ "$(post comment "{\"mockup\":\"list\",\"loc\":\"$LOC\",\"width\":1440,\"pin\":null,\"text\":\"Spacing\"}")" = 200 ] && [ "$(post send "{}")" = 200 ] && [ "$(post finish "{}")" = 409 ] && [ ! -f "$SDIR/finished.json" ]'
+echo '{"batch":3,"replies":[{"id":"c6","kind":"changed","text":"Done"}]}' > "$SDIR/revision-003.json"
 
 ok "status names the unfinished review"  '[ "$(bash "$SCRIPTS/start-server.sh" --project-dir "$P" --review --status | jq -r .unfinished)" = "$SDIR" ]'
 kill "$(cat "$SDIR/state/server.pid")"; sleep 1
 OUT2="$(bash "$SCRIPTS/start-server.sh" --project-dir "$P" --review)"
 ok "restart keeps port, key and session" '[ "$(jq -r .url <<<"$OUT2")" = "$URL" ] && [ "$(jq -r .session_dir <<<"$OUT2")" = "$SDIR" ] && [ "$(jq -r .resumed <<<"$OUT2")" = true ]'
-ok "restart keeps the comments"          '[ "$(state | jq -r "[.revision, (.comments|length)] | join(\" \")")" = "2 3" ]'
+ok "restart keeps the comments"          '[ "$(state | jq -r "[.revision, (.comments|length)] | join(\" \")")" = "3 4" ]'
 
-ok "finish records the end"              'postj finish "{}" | jq -e ".ok and .total==3 and .resolved==1" >/dev/null && [ -f "$SDIR/finished.json" ] && [ "$(state | jq -r .status)" = finished ]'
+ok "finish records the end"              'postj finish "{}" | jq -e ".ok and .total==4 and .resolved==1" >/dev/null && [ -f "$SDIR/finished.json" ] && [ "$(state | jq -r .status)" = finished ]'
 ok "a finished review is read-only"      '[ "$(post comment "{\"mockup\":\"list\",\"loc\":\"$LOC\",\"width\":1440,\"pin\":null,\"text\":\"late\"}")" = 409 ] && [ "$(post respond "{\"id\":\"c2\",\"action\":\"resolve\"}")" = 409 ]'
+ok "finishing twice keeps the first record" 'F1="$(cat "$SDIR/finished.json")" && [ "$(post finish "{}")" = 409 ] && [ "$(cat "$SDIR/finished.json")" = "$F1" ]'
 ok "finished review is not offered"      '[ "$(bash "$SCRIPTS/start-server.sh" --project-dir "$P" --review --status | jq -r .unfinished)" = null ]'
 
 # Proxy: a stub site that echoes what it receives.
@@ -122,7 +127,7 @@ const s = http.createServer((req, res) => {
     }
     if (req.url === '/redir') { res.writeHead(302, { Location: `http://127.0.0.1:${s.address().port}/target?a=1` }); return res.end(); }
     res.writeHead(200, { 'Content-Type': 'application/json' });
-    res.end(JSON.stringify({ method: req.method, url: req.url, host: req.headers.host, origin: req.headers.origin || null, cookie: req.headers.cookie || '', body }));
+    res.end(JSON.stringify({ method: req.method, url: req.url, host: req.headers.host, origin: req.headers.origin || null, cookie: req.headers.cookie || '', referer: req.headers.referer || null, body }));
   });
 });
 s.on('upgrade', (req, sock) => {
@@ -143,6 +148,8 @@ ok "site mockups get a proxied src"      '[ "$(state | jq -r "[.status, .mockups
 ok "proxy needs the key"                 '[ "$(code "$BASE/echo")" = 403 ]'
 ok "proxy forwards with the cookie"      'curl -s -b "$JAR" "$BASE/echo?x=1" | jq -e ".url==\"/echo?x=1\" and .host==\"127.0.0.1:$UP\"" >/dev/null'
 ok "proxy keeps the review key from the site" 'curl -s -b "$JAR" -b "theirs=2" "$BASE/echo" | jq -e "(.cookie|test(\"review-key\")|not) and (.cookie|test(\"theirs=2\"))" >/dev/null'
+ok "proxy strips the key from the URL"   'curl -s -b "$JAR" "$BASE/echo?key=$KEY&x=1" | jq -e ".url==\"/echo?x=1\"" >/dev/null'
+ok "proxy strips the key from the referer" 'curl -s -b "$JAR" -H "Referer: $R/?key=$KEY" "$BASE/echo" | jq -e "(.referer|test(\"key\")|not) and .referer==\"http://127.0.0.1:$UP/__review/\"" >/dev/null'
 ok "proxy rewrites the origin header"    'curl -s -b "$JAR" -H "Origin: $BASE" "$BASE/echo" | jq -e ".origin==\"http://127.0.0.1:$UP\"" >/dev/null'
 ok "proxy forwards POST bodies"          'curl -s -b "$JAR" -X POST -d "a=b" "$BASE/form" | jq -e ".method==\"POST\" and .body==\"a=b\"" >/dev/null'
 curl -s -D "$W/h" -o "$W/b" -b "$JAR" "$BASE/"

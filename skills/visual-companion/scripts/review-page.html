@@ -326,6 +326,20 @@ function placePbox() {
 }
 function closePinned() { if (pbox) { pbox.remove(); pbox = null; } }
 
+// After a Revision the selector path often shifts, so fall back to the excerpt's id or tag and text.
+function pinTarget(doc, pin) {
+  try { const el = doc.querySelector(pin.selector); if (el) return el; } catch (_) {}
+  const t = document.createElement("template");
+  t.innerHTML = pin.excerpt;
+  const ex = t.content.firstElementChild;
+  if (!ex) return null;
+  if (ex.id) return doc.getElementById(ex.id);
+  const text = ex.textContent.trim().slice(0, 60);
+  if (!text) return null;
+  const hits = [...doc.getElementsByTagName(ex.tagName)].filter(el => el.textContent.trim().startsWith(text));
+  return hits.length === 1 ? hits[0] : null;
+}
+
 function refreshMarkers() {
   frames.forEach((f, id) => { if (id !== cur) f.overlay.querySelectorAll(".marker").forEach(m => m.remove()); });
   const f = frames.get(cur);
@@ -335,8 +349,7 @@ function refreshMarkers() {
   if (!doc) return;
   S.comments.forEach((c, i) => {
     if (c.mockup !== cur || c.state === "resolved" || !c.pin || c.width !== width || c.loc !== loc) return;
-    let el = null;
-    try { el = doc.querySelector(c.pin.selector); } catch (_) {}
+    const el = pinTarget(doc, c.pin);
     if (!el) { next.add(c.id); return; }
     const r = el.getBoundingClientRect();
     const m = h("button", {class: "marker" + (c.id === focusId ? " hl" : ""), type: "button", "aria-label": "Comment " + (i + 1), title: "Comment " + (i + 1)}, String(i + 1));
@@ -363,7 +376,8 @@ function doFocus(c) {
   const f = frames.get(c.mockup);
   const go = () => {
     const doc = docOf(f);
-    if (c.pin && doc) { let el = null; try { el = doc.querySelector(c.pin.selector); } catch (_) {} if (el) el.scrollIntoView({block: "center", inline: "center"}); }
+    const el = c.pin && doc && pinTarget(doc, c.pin);
+    if (el) el.scrollIntoView({block: "center", inline: "center"});
     refreshMarkers();
   };
   if (locOf(f) !== c.loc) { pendingFocus = c; try { f.iframe.contentWindow.location.href = c.loc; } catch (_) { f.iframe.src = c.loc; } setTimeout(() => { if (pendingFocus === c) { pendingFocus = null; go(); } }, 400); }
