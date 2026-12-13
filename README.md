@@ -1,6 +1,8 @@
 # Mintopia's Cloud Agent Dotfiles
 
-Dotfiles for [Cloud Agent](https://cloudagent.mintopia.net) environments. Automates the setup of plugins, skills, MCP servers, statusline, settings, and agent instructions for a new workspace.
+Dotfiles for [Cloud Agent](https://cloudagent.mintopia.net) environments and this Mac. Automates the setup of plugins, skills, MCP servers, statusline, settings, and agent instructions for a new workspace.
+
+This is the single source for shared skills, setup and the shared rules. The Home Repo (`mintopia/home`, at `~/Projects/personal`) keeps only the index of child repos and checks this repo out at `~/Projects/personal/cloudagent-dotfiles` (ADR 0024).
 
 ## Install
 

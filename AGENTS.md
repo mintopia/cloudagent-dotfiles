@@ -1,6 +1,6 @@
 # Agent Rules
 
-<!-- shared-rules:start (source: mintopia/home AGENTS.md; edit there, then copy) -->
+<!-- shared-rules:start (source: cloudagent-dotfiles AGENTS.md; edit there, then copy) -->
 ## Shared rules
 
 ### Talking to me
