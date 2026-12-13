@@ -221,6 +221,7 @@ Stops the server; the project's http-forward stays so an open tab reconnects aft
 - `scripts/start-companion.sh` / `scripts/stop-companion.sh` — Cloud Agent-aware wrappers
 - `scripts/grill-server.cjs` — grill mode (`--grill` on the launchers), used by the `grill-ui` skill; serves Rounds, records Submissions, session under `<project>/.grill/`
 - `scripts/triage-server.cjs` + `scripts/triage-page.html` — triage mode (`--triage` on the launchers), used by the `findings-triage` skill; serves `findings.json`, records per-finding decisions to `decisions.json`, session under `<project>/.triage/`
+- `scripts/companion-server.cjs` — shared key, cookie, port, idle-timeout, body and file helpers for the grill, triage and review servers
 - `scripts/review-server.cjs` + `scripts/review-page.html` — review mode (`--review` on the launchers), used by the `mockup-review` skill; serves project files and proxies one running site under the key, records Comments, Batches and Revisions, session under `<project>/.review/`
 - `scripts/start-server.sh` / `scripts/stop-server.sh` — upstream launcher (patched: `--grill` / `--triage` / `--review` modes, `--status`, `--new`)
 - `scripts/server.cjs` — the watching web server (patched: `/ae/` route and branded waiting/key pages)

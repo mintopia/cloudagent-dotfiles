@@ -71,6 +71,7 @@ ok "terminal answers show as answered"  '[ "$(curl -s "$BASE/state?key=$KEY" | j
 rm "$SDIR/answers-002.json"
 ok "incomplete submission is rejected"  '[ "$(code -X POST -H "x-grill-key: $KEY" -d "{\"round\":2,\"answers\":[]}" "$BASE/submit")" = 400 ]'
 ok "unknown round is rejected"          '[ "$(code -X POST -H "x-grill-key: $KEY" -d "{\"round\":9,\"answers\":[]}" "$BASE/submit")" = 404 ]'
+ok "oversized submission gets 413"     '[ "$(head -c 1100000 /dev/zero | tr "\0" a | curl -s -o /dev/null -w "%{http_code}" -X POST -H "x-grill-key: $KEY" --data-binary @- "$BASE/submit")" = 413 ]'
 ok "rejected submission writes nothing" '[ ! -e "$SDIR/answers-002.json" ]'
 
 ok "session files are git-excluded"     'grep -qxF ".grill/" "$P/.git/info/exclude"'

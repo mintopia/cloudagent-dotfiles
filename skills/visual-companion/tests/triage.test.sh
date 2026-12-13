@@ -62,6 +62,7 @@ ok "unknown finding is rejected"         '[ "$(post /decision "{\"finding\":\"9\
 ok "unknown approach is rejected"        '[ "$(post /decision "{\"finding\":\"1\",\"decision\":\"resolve\",\"approach\":\"z\"}")" = 400 ]'
 ok "unknown decision is rejected"        '[ "$(post /decision "{\"finding\":\"1\",\"decision\":\"maybe\"}")" = 400 ]'
 ok "invalid JSON is rejected"            '[ "$(post /decision "nope")" = 400 ]'
+ok "oversized decision gets 413"        '[ "$(head -c 300000 /dev/zero | tr "\0" a | curl -s -o /dev/null -w "%{http_code}" -X POST -H "x-triage-key: $KEY" --data-binary @- "$BASE/decision")" = 413 ]'
 ok "resolve without approach picks the recommended one" '[ "$(post /decision "{\"finding\":\"1\",\"decision\":\"resolve\"}")" = 200 ] && [ "$(jq -r ".[\"1\"].approach" "$SDIR/decisions.json")" = a ]'
 ok "state reflects saved decisions"      '[ "$(curl -s "$BASE/state?key=$KEY" | jq -r ".decisions[\"1\"].decision")" = resolve ]'
 

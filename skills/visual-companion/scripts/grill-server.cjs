@@ -1,61 +1,15 @@
 'use strict';
 // Grill UI server: serves structured Rounds and records Submissions.
-// Runs beside the vendored upstream server.cjs, which stays unmodified (ADR-0014).
-const http = require('http');
 const fs = require('fs');
 const path = require('path');
-const crypto = require('crypto');
-const { serveAe } = require('./ae-static.cjs');
-const { exec, execFile } = require('child_process');
+const { execFile } = require('child_process');
+const { companion, readFile, readJson, send, sendJson, readJsonBody, FORBIDDEN } = require('./companion-server.cjs');
 
-const SESSION_DIR = process.env.BRAINSTORM_DIR || '/tmp/grill';
-const STATE_DIR = path.join(SESSION_DIR, 'state');
-const HOST = process.env.BRAINSTORM_HOST || '127.0.0.1';
-const URL_HOST = process.env.BRAINSTORM_URL_HOST || (HOST === '127.0.0.1' ? 'localhost' : HOST);
-const PORT_FILE = process.env.BRAINSTORM_PORT_FILE || null;
-const TOKEN_FILE = process.env.BRAINSTORM_TOKEN_FILE || null;
-const IDLE_MS = Number(process.env.BRAINSTORM_IDLE_TIMEOUT_MS) || 4 * 60 * 60 * 1000;
+const app = companion('grill');
+const SESSION_DIR = app.sessionDir;
+const STATE_DIR = app.stateDir;
 const MAX_BODY = 1024 * 1024;
 const PAGE = fs.readFileSync(path.join(__dirname, 'grill-page.html'), 'utf-8');
-
-fs.mkdirSync(STATE_DIR, { recursive: true });
-
-function readFile(file) {
-  try { return fs.readFileSync(file, 'utf-8').trim(); } catch (e) { return ''; }
-}
-
-function writePrivate(file, data) {
-  fs.writeFileSync(file, data, { mode: 0o600 });
-  try { fs.chmodSync(file, 0o600); } catch (e) { /* best effort */ }
-}
-
-function loadToken() {
-  if (process.env.BRAINSTORM_TOKEN) return process.env.BRAINSTORM_TOKEN;
-  const saved = TOKEN_FILE && readFile(TOKEN_FILE);
-  if (saved && /^[0-9a-f]{32,}$/i.test(saved)) return saved;
-  return crypto.randomBytes(32).toString('hex');
-}
-const TOKEN = loadToken();
-let cookieName = 'grill-key';
-
-function safeEqual(a, b) {
-  const x = Buffer.from(String(a)), y = Buffer.from(String(b));
-  return x.length === y.length && crypto.timingSafeEqual(x, y);
-}
-
-function cookies(req) {
-  const out = {};
-  for (const part of (req.headers.cookie || '').split(';')) {
-    const i = part.indexOf('=');
-    if (i > 0) out[part.slice(0, i).trim()] = part.slice(i + 1).trim();
-  }
-  return out;
-}
-
-function authorized(req, params) {
-  const key = params.get('key') || req.headers['x-grill-key'] || cookies(req)[cookieName];
-  return Boolean(key) && safeEqual(key, TOKEN);
-}
 
 const pad = n => String(n).padStart(3, '0');
 const roundFile = n => path.join(SESSION_DIR, `round-${pad(n)}.json`);
@@ -67,10 +21,6 @@ function roundNumbers() {
     .filter(Boolean)
     .map(m => Number(m[1]))
     .sort((a, b) => a - b);
-}
-
-function readJson(file) {
-  try { return JSON.parse(fs.readFileSync(file, 'utf-8')); } catch (e) { return null; }
 }
 
 function snapshot() {
@@ -135,15 +85,6 @@ function validateSubmission(sub, round) {
   return null;
 }
 
-function send(res, status, type, body, extra) {
-  res.writeHead(status, Object.assign({ 'Content-Type': type, 'Cache-Control': 'no-store' }, extra));
-  res.end(body);
-}
-const sendJson = (res, status, obj) => send(res, status, 'application/json', JSON.stringify(obj));
-
-const FORBIDDEN = '<!DOCTYPE html><meta charset="utf-8"><title>Key required</title>' +
-  '<h1>Session key required</h1><p>Open the full URL including <code>?key=…</code>.</p>';
-
 const NOTIFIED_FILE = path.join(STATE_DIR, 'notified');
 
 function notifiedRounds() {
@@ -166,17 +107,10 @@ function notifyNewRounds() {
   }
 }
 
-let lastActivity = Date.now();
-
-const server = http.createServer((req, res) => {
-  lastActivity = Date.now();
-  const url = new URL(req.url, 'http://localhost');
-  if (serveAe(url.pathname, res)) return;
-  if (!authorized(req, url.searchParams)) return send(res, 403, 'text/html', FORBIDDEN);
-
-  const cookie = `${cookieName}=${TOKEN}; Path=/; HttpOnly; SameSite=Strict; Max-Age=2592000`;
+app.handle((req, res, url) => {
+  if (!app.authorized(req, url.searchParams)) return send(res, 403, 'text/html', FORBIDDEN);
   if (req.method === 'GET' && url.pathname === '/') {
-    return send(res, 200, 'text/html', PAGE, { 'Set-Cookie': cookie });
+    return send(res, 200, 'text/html', PAGE, { 'Set-Cookie': app.sessionCookie() });
   }
   if (req.method === 'GET' && url.pathname === '/state') return sendJson(res, 200, snapshot());
   if (req.method === 'POST' && url.pathname === '/submit') return handleSubmit(req, res);
@@ -184,16 +118,7 @@ const server = http.createServer((req, res) => {
 });
 
 function handleSubmit(req, res) {
-  let body = '';
-  let tooBig = false;
-  req.on('data', c => {
-    body += c;
-    if (body.length > MAX_BODY) { tooBig = true; req.destroy(); }
-  });
-  req.on('end', () => {
-    if (tooBig) return;
-    let sub;
-    try { sub = JSON.parse(body); } catch (e) { return sendJson(res, 400, { error: 'invalid JSON' }); }
+  readJsonBody(req, res, MAX_BODY, sub => {
     const n = Number(sub && sub.round);
     const round = Number.isInteger(n) && n > 0 && readJson(roundFile(n));
     if (!round) return sendJson(res, 404, { error: 'unknown round' });
@@ -239,56 +164,11 @@ function handleSubmit(req, res) {
   });
 }
 
-function openBrowser(url) {
-  if (!process.env.BRAINSTORM_OPEN || (HOST !== '127.0.0.1' && HOST !== 'localhost')) return;
-  if (process.env.BRAINSTORM_OPEN_CMD) return exec(process.env.BRAINSTORM_OPEN_CMD + ' ' + JSON.stringify(url), () => {});
-  const launcher = { darwin: ['open', [url]], win32: ['cmd', ['/c', 'start', '', url]] }[process.platform] || ['xdg-open', [url]];
-  execFile(launcher[0], launcher[1], () => {});
-}
-
-function pickPort(cb) {
-  const saved = Number(PORT_FILE && readFile(PORT_FILE));
-  const preferred = saved || Number(process.env.BRAINSTORM_PORT) || 49152 + Math.floor(Math.random() * 16383);
-  const tryPort = (port, retry) => {
-    const onError = err => {
-      if (err.code === 'EADDRINUSE' && retry) tryPort(0, false);
-      else { console.error('grill server failed to bind: ' + err.message); process.exit(1); }
-    };
-    server.once('error', onError);
-    server.listen(port, HOST, () => { server.removeListener('error', onError); cb(server.address().port); });
-  };
-  tryPort(preferred, true);
-}
-
-pickPort(port => {
-  if (PORT_FILE) writePrivate(PORT_FILE, String(port));
-  if (TOKEN_FILE) writePrivate(TOKEN_FILE, TOKEN);
-  cookieName = 'grill-key-' + port;
-  const info = {
-    type: 'server-started',
-    mode: 'grill',
-    port,
-    host: HOST,
-    url: `http://${URL_HOST}:${port}/?key=${TOKEN}`,
-    resumed: process.env.BRAINSTORM_RESUMED === 'true',
-    session_dir: SESSION_DIR,
-    decision_log: path.join(SESSION_DIR, 'decisions.md'),
-    state_dir: STATE_DIR,
-    round_pattern: path.join(SESSION_DIR, 'round-NNN.json'),
-    answers_pattern: path.join(SESSION_DIR, 'answers-NNN.json')
-  };
+app.start('/', () => ({
+  decision_log: path.join(SESSION_DIR, 'decisions.md'),
+  round_pattern: path.join(SESSION_DIR, 'round-NNN.json'),
+  answers_pattern: path.join(SESSION_DIR, 'answers-NNN.json')
+}), () => {
   notifyNewRounds();
   setInterval(notifyNewRounds, 1000).unref();
-  writePrivate(path.join(STATE_DIR, 'server-info'), JSON.stringify(info) + '\n');
-  try { fs.unlinkSync(path.join(STATE_DIR, 'server-stopped')); } catch (e) { /* none */ }
-  console.log(JSON.stringify(info));
-  openBrowser(info.url);
 });
-
-setInterval(() => {
-  if (Date.now() - lastActivity > IDLE_MS) {
-    writePrivate(path.join(STATE_DIR, 'server-stopped'), JSON.stringify({ reason: 'idle-timeout', timestamp: Date.now() }) + '\n');
-    try { fs.unlinkSync(path.join(STATE_DIR, 'server-info')); } catch (e) { /* none */ }
-    process.exit(0);
-  }
-}, 60000).unref();

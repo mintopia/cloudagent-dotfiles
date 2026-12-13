@@ -1,68 +1,15 @@
 'use strict';
-// Runs beside the vendored upstream server.cjs, which stays unmodified (ADR-0014).
-const http = require('http');
 const fs = require('fs');
 const path = require('path');
-const crypto = require('crypto');
-const { serveAe } = require('./ae-static.cjs');
-const { exec, execFile } = require('child_process');
+const { companion, readJson, writeJsonAtomic, send, sendJson, readJsonBody, FORBIDDEN } = require('./companion-server.cjs');
 
-const SESSION_DIR = process.env.BRAINSTORM_DIR || '/tmp/triage';
-const STATE_DIR = path.join(SESSION_DIR, 'state');
-const HOST = process.env.BRAINSTORM_HOST || '127.0.0.1';
-const URL_HOST = process.env.BRAINSTORM_URL_HOST || (HOST === '127.0.0.1' ? 'localhost' : HOST);
-const PORT_FILE = process.env.BRAINSTORM_PORT_FILE || null;
-const TOKEN_FILE = process.env.BRAINSTORM_TOKEN_FILE || null;
-const IDLE_MS = Number(process.env.BRAINSTORM_IDLE_TIMEOUT_MS) || 4 * 60 * 60 * 1000;
+const app = companion('triage');
+const SESSION_DIR = app.sessionDir;
 const MAX_BODY = 256 * 1024;
 const FINDINGS_FILE = path.join(SESSION_DIR, 'findings.json');
 const DECISIONS_FILE = path.join(SESSION_DIR, 'decisions.json');
 const DONE_FILE = path.join(SESSION_DIR, 'done.json');
 const PAGE = fs.readFileSync(path.join(__dirname, 'triage-page.html'), 'utf-8');
-
-fs.mkdirSync(STATE_DIR, { recursive: true });
-
-function readFile(file) {
-  try { return fs.readFileSync(file, 'utf-8').trim(); } catch (e) { return ''; }
-}
-function readJson(file) {
-  try { return JSON.parse(fs.readFileSync(file, 'utf-8')); } catch (e) { return null; }
-}
-function writePrivate(file, data) {
-  fs.writeFileSync(file, data, { mode: 0o600 });
-  try { fs.chmodSync(file, 0o600); } catch {}
-}
-function writeJsonAtomic(file, obj) {
-  const tmp = file + '.' + process.pid + '.tmp';
-  fs.writeFileSync(tmp, JSON.stringify(obj, null, 2) + '\n');
-  fs.renameSync(tmp, file);
-}
-
-function loadToken() {
-  if (process.env.BRAINSTORM_TOKEN) return process.env.BRAINSTORM_TOKEN;
-  const saved = TOKEN_FILE && readFile(TOKEN_FILE);
-  if (saved && /^[0-9a-f]{32,}$/i.test(saved)) return saved;
-  return crypto.randomBytes(32).toString('hex');
-}
-const TOKEN = loadToken();
-let cookieName = 'triage-key';
-
-function safeEqual(a, b) {
-  const x = Buffer.from(String(a)), y = Buffer.from(String(b));
-  return x.length === y.length && crypto.timingSafeEqual(x, y);
-}
-function cookies(req) {
-  const out = {};
-  for (const part of (req.headers.cookie || '').split(';')) {
-    const i = part.indexOf('=');
-    if (i > 0) out[part.slice(0, i).trim()] = part.slice(i + 1).trim();
-  }
-  return out;
-}
-function authorized(req, params) {
-  const key = params.get('key') || req.headers['x-triage-key'] || cookies(req)[cookieName];
-  return Boolean(key) && safeEqual(key, TOKEN);
-}
 
 function loadFindings() {
   if (!fs.existsSync(FINDINGS_FILE)) return { findings: null, error: null };
@@ -99,33 +46,8 @@ function snapshot() {
   return { status, findings, findings_error: error, version, decisions: readJson(DECISIONS_FILE) || {}, done };
 }
 
-function send(res, status, type, body, extra) {
-  res.writeHead(status, Object.assign({ 'Content-Type': type, 'Cache-Control': 'no-store' }, extra));
-  res.end(body);
-}
-const sendJson = (res, status, obj) => send(res, status, 'application/json', JSON.stringify(obj));
-
-const FORBIDDEN = '<!DOCTYPE html><meta charset="utf-8"><title>Key required</title>' +
-  '<h1>Session key required</h1><p>Open the full URL including <code>?key=…</code>.</p>';
-
-function readBody(req, res, cb) {
-  let body = '';
-  let tooBig = false;
-  req.on('data', c => {
-    body += c;
-    if (body.length > MAX_BODY) { tooBig = true; req.destroy(); }
-  });
-  req.on('end', () => {
-    if (tooBig) return;
-    let parsed;
-    try { parsed = JSON.parse(body || '{}'); } catch (e) { return sendJson(res, 400, { error: 'invalid JSON' }); }
-    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return sendJson(res, 400, { error: 'body must be an object' });
-    cb(parsed);
-  });
-}
-
 function handleDecision(req, res) {
-  readBody(req, res, sub => {
+  readJsonBody(req, res, MAX_BODY, sub => {
     const { findings } = loadFindings();
     if (!findings) return sendJson(res, 409, { error: 'no valid findings loaded' });
     const f = findings.findings.find(x => String(x.id) === String(sub.finding));
@@ -170,7 +92,7 @@ function reopenSession() {
 }
 
 function handleDone(req, res) {
-  readBody(req, res, () => {
+  readJsonBody(req, res, MAX_BODY, () => {
     const { findings } = loadFindings();
     if (!findings) return sendJson(res, 409, { error: 'no valid findings loaded' });
     const all = readJson(DECISIONS_FILE) || {};
@@ -181,71 +103,14 @@ function handleDone(req, res) {
   });
 }
 
-let lastActivity = Date.now();
-
-const server = http.createServer((req, res) => {
-  lastActivity = Date.now();
-  const url = new URL(req.url, 'http://localhost');
+app.handle((req, res, url) => {
   if (url.pathname === '/favicon.ico') return send(res, 204, 'text/plain', '');
-  if (serveAe(url.pathname, res)) return;
-  if (!authorized(req, url.searchParams)) return send(res, 403, 'text/html', FORBIDDEN);
-
-  const cookie = `${cookieName}=${TOKEN}; Path=/; HttpOnly; SameSite=Strict; Max-Age=2592000`;
-  if (req.method === 'GET' && url.pathname === '/') return send(res, 200, 'text/html; charset=utf-8', PAGE, { 'Set-Cookie': cookie });
+  if (!app.authorized(req, url.searchParams)) return send(res, 403, 'text/html', FORBIDDEN);
+  if (req.method === 'GET' && url.pathname === '/') return send(res, 200, 'text/html; charset=utf-8', PAGE, { 'Set-Cookie': app.sessionCookie() });
   if (req.method === 'GET' && url.pathname === '/state') return sendJson(res, 200, snapshot());
   if (req.method === 'POST' && url.pathname === '/decision') return handleDecision(req, res);
   if (req.method === 'POST' && url.pathname === '/done') return handleDone(req, res);
   send(res, 404, 'text/plain', 'Not found');
 });
 
-function openBrowser(url) {
-  if (!process.env.BRAINSTORM_OPEN || (HOST !== '127.0.0.1' && HOST !== 'localhost')) return;
-  if (process.env.BRAINSTORM_OPEN_CMD) return exec(process.env.BRAINSTORM_OPEN_CMD + ' ' + JSON.stringify(url), () => {});
-  const launcher = { darwin: ['open', [url]], win32: ['cmd', ['/c', 'start', '', url]] }[process.platform] || ['xdg-open', [url]];
-  execFile(launcher[0], launcher[1], () => {});
-}
-
-function pickPort(cb) {
-  const saved = Number(PORT_FILE && readFile(PORT_FILE));
-  const preferred = saved || Number(process.env.BRAINSTORM_PORT) || 49152 + Math.floor(Math.random() * 16383);
-  const tryPort = (port, retry) => {
-    const onError = err => {
-      if (err.code === 'EADDRINUSE' && retry) tryPort(0, false);
-      else { console.error('triage server failed to bind: ' + err.message); process.exit(1); }
-    };
-    server.once('error', onError);
-    server.listen(port, HOST, () => { server.removeListener('error', onError); cb(server.address().port); });
-  };
-  tryPort(preferred, true);
-}
-
-pickPort(port => {
-  if (PORT_FILE) writePrivate(PORT_FILE, String(port));
-  if (TOKEN_FILE) writePrivate(TOKEN_FILE, TOKEN);
-  cookieName = 'triage-key-' + port;
-  const info = {
-    type: 'server-started',
-    mode: 'triage',
-    port,
-    host: HOST,
-    url: `http://${URL_HOST}:${port}/?key=${TOKEN}`,
-    resumed: process.env.BRAINSTORM_RESUMED === 'true',
-    session_dir: SESSION_DIR,
-    findings_file: FINDINGS_FILE,
-    decisions_file: DECISIONS_FILE,
-    done_file: DONE_FILE,
-    state_dir: STATE_DIR
-  };
-  writePrivate(path.join(STATE_DIR, 'server-info'), JSON.stringify(info) + '\n');
-  fs.rmSync(path.join(STATE_DIR, 'server-stopped'), { force: true });
-  console.log(JSON.stringify(info));
-  openBrowser(info.url);
-});
-
-setInterval(() => {
-  if (Date.now() - lastActivity > IDLE_MS) {
-    writePrivate(path.join(STATE_DIR, 'server-stopped'), JSON.stringify({ reason: 'idle-timeout', timestamp: Date.now() }) + '\n');
-    fs.rmSync(path.join(STATE_DIR, 'server-info'), { force: true });
-    process.exit(0);
-  }
-}, 60000).unref();
+app.start('/', () => ({ findings_file: FINDINGS_FILE, decisions_file: DECISIONS_FILE, done_file: DONE_FILE }));

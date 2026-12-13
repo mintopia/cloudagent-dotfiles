@@ -183,6 +183,7 @@ wired it into `~/.claude/settings.json`, the script unwires it and deletes
 │           ├── stop-companion.sh           # Teardown: remove forward + stop server
 │           ├── helper.js                   # Client script (patched ws://→wss:// on https)
 │           ├── grill-server.cjs            # Grill mode server (--grill)
+│           ├── companion-server.cjs        # Shared helpers for the mode servers
 │           ├── triage-server.cjs           # Triage mode server (--triage)
 │           ├── triage-page.html            # Triage UI page
 │           ├── review-server.cjs           # Mockup review mode server (--review)

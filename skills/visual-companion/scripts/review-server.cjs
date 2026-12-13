@@ -6,68 +6,17 @@ const net = require('net');
 const tls = require('tls');
 const fs = require('fs');
 const path = require('path');
-const crypto = require('crypto');
-const { serveAe } = require('./ae-static.cjs');
-const { exec, execFile } = require('child_process');
+const { companion, readJson, writeJsonAtomic, send, sendJson, readJsonBody, FORBIDDEN } = require('./companion-server.cjs');
 
-const SESSION_DIR = process.env.BRAINSTORM_DIR || '/tmp/review';
+const app = companion('review');
+const SESSION_DIR = app.sessionDir;
 const PROJECT_DIR = process.env.BRAINSTORM_PROJECT_DIR || process.cwd();
-const STATE_DIR = path.join(SESSION_DIR, 'state');
-const HOST = process.env.BRAINSTORM_HOST || '127.0.0.1';
-const URL_HOST = process.env.BRAINSTORM_URL_HOST || (HOST === '127.0.0.1' ? 'localhost' : HOST);
-const PORT_FILE = process.env.BRAINSTORM_PORT_FILE || null;
-const TOKEN_FILE = process.env.BRAINSTORM_TOKEN_FILE || null;
-const IDLE_MS = Number(process.env.BRAINSTORM_IDLE_TIMEOUT_MS) || 4 * 60 * 60 * 1000;
 const MAX_BODY = 256 * 1024;
 const PREFIX = '/__review/';
 const MOCKUPS_FILE = path.join(SESSION_DIR, 'mockups.json');
 const COMMENTS_FILE = path.join(SESSION_DIR, 'comments.json');
 const FINISHED_FILE = path.join(SESSION_DIR, 'finished.json');
 const PAGE_FILE = path.join(__dirname, 'review-page.html');
-
-fs.mkdirSync(STATE_DIR, { recursive: true });
-
-function readFile(file) {
-  try { return fs.readFileSync(file, 'utf-8').trim(); } catch (e) { return ''; }
-}
-function readJson(file) {
-  try { return JSON.parse(fs.readFileSync(file, 'utf-8')); } catch (e) { return null; }
-}
-function writePrivate(file, data) {
-  fs.writeFileSync(file, data, { mode: 0o600 });
-  try { fs.chmodSync(file, 0o600); } catch {}
-}
-function writeJsonAtomic(file, obj) {
-  const tmp = file + '.' + process.pid + '.tmp';
-  fs.writeFileSync(tmp, JSON.stringify(obj, null, 2) + '\n');
-  fs.renameSync(tmp, file);
-}
-
-function loadToken() {
-  if (process.env.BRAINSTORM_TOKEN) return process.env.BRAINSTORM_TOKEN;
-  const saved = TOKEN_FILE && readFile(TOKEN_FILE);
-  if (saved && /^[0-9a-f]{32,}$/i.test(saved)) return saved;
-  return crypto.randomBytes(32).toString('hex');
-}
-const TOKEN = loadToken();
-let cookieName = 'review-key';
-
-function safeEqual(a, b) {
-  const x = Buffer.from(String(a)), y = Buffer.from(String(b));
-  return x.length === y.length && crypto.timingSafeEqual(x, y);
-}
-function cookies(req) {
-  const out = {};
-  for (const part of (req.headers.cookie || '').split(';')) {
-    const i = part.indexOf('=');
-    if (i > 0) out[part.slice(0, i).trim()] = part.slice(i + 1).trim();
-  }
-  return out;
-}
-function authorized(req, params) {
-  const key = params.get('key') || cookies(req)[cookieName];
-  return Boolean(key) && safeEqual(key, TOKEN);
-}
 
 const PROJECT_REAL = fs.realpathSync(PROJECT_DIR);
 const TYPES = {
@@ -281,7 +230,7 @@ function pageRef(loc, site) {
 }
 
 function handleMutation(req, res, name) {
-  readBody(req, res, body => {
+  readJsonBody(req, res, MAX_BODY, body => {
     if (fs.existsSync(FINISHED_FILE)) return sendJson(res, 409, { error: 'the review is finished' });
     const { mockups } = loadMockups();
     const { db } = current();
@@ -294,7 +243,7 @@ function handleMutation(req, res, name) {
 }
 
 function handleFinish(req, res) {
-  readBody(req, res, () => {
+  readJsonBody(req, res, MAX_BODY, () => {
     if (fs.existsSync(FINISHED_FILE)) return sendJson(res, 409, { error: 'the review is finished' });
     const { db } = current();
     if (inFlight(db)) return sendJson(res, 409, { error: 'a batch is still with Claude' });
@@ -305,40 +254,13 @@ function handleFinish(req, res) {
   });
 }
 
-function readBody(req, res, cb) {
-  let body = '';
-  let tooBig = false;
-  req.on('data', c => {
-    if (tooBig) return;
-    body += c;
-    if (body.length > MAX_BODY) { tooBig = true; sendJson(res, 413, { error: 'body too large' }); }
-  });
-  req.on('end', () => {
-    if (tooBig) return;
-    let parsed;
-    try { parsed = JSON.parse(body || '{}'); } catch (e) { return sendJson(res, 400, { error: 'invalid JSON' }); }
-    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return sendJson(res, 400, { error: 'body must be an object' });
-    cb(parsed);
-  });
-}
-
-function send(res, status, type, body, extra) {
-  res.writeHead(status, Object.assign({ 'Content-Type': type, 'Cache-Control': 'no-store' }, extra));
-  res.end(body);
-}
-const sendJson = (res, status, obj) => send(res, status, 'application/json', JSON.stringify(obj));
-
-const FORBIDDEN = '<!DOCTYPE html><meta charset="utf-8"><title>Key required</title>' +
-  '<link rel="stylesheet" href="/ae/css/applied-entropy.css">' +
-  '<main class="ae-container"><h1>Session key required</h1><p>Open the full URL including <code>?key=…</code>.</p></main>';
 
 function handleReview(req, res, url) {
   const route = url.pathname.slice(PREFIX.length);
-  const cookie = `${cookieName}=${TOKEN}; Path=/; HttpOnly; SameSite=Strict; Max-Age=2592000`;
   if (req.method === 'GET' && route === '') {
     let page;
     try { page = fs.readFileSync(PAGE_FILE, 'utf-8'); } catch (e) { return send(res, 500, 'text/plain', 'review-page.html missing'); }
-    return send(res, 200, 'text/html; charset=utf-8', page, { 'Set-Cookie': cookie });
+    return send(res, 200, 'text/html; charset=utf-8', page, { 'Set-Cookie': app.sessionCookie() });
   }
   if (req.method === 'GET' && route === 'state') return sendJson(res, 200, snapshot());
   if (req.method === 'POST' && Object.hasOwn(MUTATIONS, route)) return handleMutation(req, res, route);
@@ -362,7 +284,7 @@ function siteHeaders(req, target) {
   if (h.referer) {
     try { const r = new URL(h.referer); h.referer = target.origin + withoutKey(r.pathname + r.search); } catch (e) { delete h.referer; }
   }
-  const kept = (h.cookie || '').split(';').map(c => c.trim()).filter(c => c && !c.startsWith(cookieName + '='));
+  const kept = (h.cookie || '').split(';').map(c => c.trim()).filter(c => c && !c.startsWith(app.cookieName() + '='));
   if (kept.length) h.cookie = kept.join('; '); else delete h.cookie;
   return h;
 }
@@ -414,13 +336,8 @@ function proxyUpgrade(req, sock, head, site) {
 
 const currentSite = () => (loadMockups().mockups || {}).site || null;
 
-let lastActivity = Date.now();
-
-const server = http.createServer((req, res) => {
-  lastActivity = Date.now();
-  const url = new URL(req.url, 'http://localhost');
-  if (serveAe(url.pathname, res)) return;
-  const ok = authorized(req, url.searchParams);
+app.handle((req, res, url) => {
+  const ok = app.authorized(req, url.searchParams);
   if (url.pathname === '/' && url.searchParams.has('key') && ok) {
     return send(res, 302, 'text/plain', '', { Location: PREFIX + url.search });
   }
@@ -431,67 +348,21 @@ const server = http.createServer((req, res) => {
   send(res, 404, 'text/plain', 'Not found');
 });
 
-server.on('upgrade', (req, sock, head) => {
-  lastActivity = Date.now();
+app.server.on('upgrade', (req, sock, head) => {
+  app.touch();
   const url = new URL(req.url, 'http://localhost');
   const site = currentSite();
-  if (!authorized(req, url.searchParams) || !site || url.pathname.startsWith(PREFIX)) {
+  if (!app.authorized(req, url.searchParams) || !site || url.pathname.startsWith(PREFIX)) {
     return sock.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\nContent-Length: 0\r\n\r\n');
   }
   proxyUpgrade(req, sock, head, site);
 });
 
-function openBrowser(url) {
-  if (!process.env.BRAINSTORM_OPEN || (HOST !== '127.0.0.1' && HOST !== 'localhost')) return;
-  if (process.env.BRAINSTORM_OPEN_CMD) return exec(process.env.BRAINSTORM_OPEN_CMD + ' ' + JSON.stringify(url), () => {});
-  const launcher = { darwin: ['open', [url]], win32: ['cmd', ['/c', 'start', '', url]] }[process.platform] || ['xdg-open', [url]];
-  execFile(launcher[0], launcher[1], () => {});
-}
-
-function pickPort(cb) {
-  const saved = Number(PORT_FILE && readFile(PORT_FILE));
-  const preferred = saved || Number(process.env.BRAINSTORM_PORT) || 49152 + Math.floor(Math.random() * 16383);
-  const tryPort = (port, retry) => {
-    const onError = err => {
-      if (err.code === 'EADDRINUSE' && retry) tryPort(0, false);
-      else { console.error('review server failed to bind: ' + err.message); process.exit(1); }
-    };
-    server.once('error', onError);
-    server.listen(port, HOST, () => { server.removeListener('error', onError); cb(server.address().port); });
-  };
-  tryPort(preferred, true);
-}
-
-pickPort(port => {
-  if (PORT_FILE) writePrivate(PORT_FILE, String(port));
-  if (TOKEN_FILE) writePrivate(TOKEN_FILE, TOKEN);
-  cookieName = 'review-key-' + port;
-  const info = {
-    type: 'server-started',
-    mode: 'review',
-    port,
-    host: HOST,
-    url: `http://${URL_HOST}:${port}${PREFIX}?key=${TOKEN}`,
-    resumed: process.env.BRAINSTORM_RESUMED === 'true',
-    session_dir: SESSION_DIR,
-    project_dir: PROJECT_DIR,
-    mockups_file: MOCKUPS_FILE,
-    comments_file: COMMENTS_FILE,
-    batch_pattern: path.join(SESSION_DIR, 'batch-NNN.json'),
-    revision_pattern: path.join(SESSION_DIR, 'revision-NNN.json'),
-    finished_file: FINISHED_FILE,
-    state_dir: STATE_DIR
-  };
-  writePrivate(path.join(STATE_DIR, 'server-info'), JSON.stringify(info) + '\n');
-  fs.rmSync(path.join(STATE_DIR, 'server-stopped'), { force: true });
-  console.log(JSON.stringify(info));
-  openBrowser(info.url);
-});
-
-setInterval(() => {
-  if (Date.now() - lastActivity > IDLE_MS) {
-    writePrivate(path.join(STATE_DIR, 'server-stopped'), JSON.stringify({ reason: 'idle-timeout', timestamp: Date.now() }) + '\n');
-    fs.rmSync(path.join(STATE_DIR, 'server-info'), { force: true });
-    process.exit(0);
-  }
-}, 60000).unref();
+app.start(PREFIX, () => ({
+  project_dir: PROJECT_DIR,
+  mockups_file: MOCKUPS_FILE,
+  comments_file: COMMENTS_FILE,
+  batch_pattern: path.join(SESSION_DIR, 'batch-NNN.json'),
+  revision_pattern: path.join(SESSION_DIR, 'revision-NNN.json'),
+  finished_file: FINISHED_FILE
+}));
