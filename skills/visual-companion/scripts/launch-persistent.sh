@@ -30,6 +30,7 @@ PREFIX="visual-companion"
 for a in "$@"; do
   [[ "$a" == "--grill" ]] && PREFIX="grill-ui"
   [[ "$a" == "--triage" ]] && PREFIX="triage-ui"
+  [[ "$a" == "--review" ]] && PREFIX="review-ui"
 done
 SESSION="${VC_TMUX_SESSION:-${PREFIX}-${SLUG:-project}}"
 TMP="${TMPDIR:-/tmp}"

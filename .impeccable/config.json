@@ -20,6 +20,24 @@
         ],
         "createdAt": "2026-12-13T17:06:31.287Z",
         "reason": "Only side border is the 1px neutral divider on the .mock-sidebar wireframe block, not an accent bar"
+      },
+      {
+        "rule": "pulsing-dot",
+        "value": "*",
+        "files": [
+          "skills/visual-companion/scripts/review-page.html"
+        ],
+        "createdAt": "2026-12-13T22:35:54.878Z",
+        "reason": "No animation or keyframes in the file; .status is static text"
+      },
+      {
+        "rule": "side-tab",
+        "value": "*",
+        "files": [
+          "skills/visual-companion/scripts/review-page.html"
+        ],
+        "createdAt": "2026-12-13T22:35:54.900Z",
+        "reason": "User's AE preference: emphasis by type and a cyan left edge instead of badges or pills"
       }
     ]
   }

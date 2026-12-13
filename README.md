@@ -70,6 +70,7 @@ plugin + marketplace (impeccable is now installed as a skill instead).
 - **consolidate-tests** — Verification-gated test consolidation (`/consolidate-tests`). Condenses a sprawling TDD-grown suite — hundreds of tiny single-assertion tests — into fewer, faster tests (parameterize, lift setup, merge near-duplicate files, share fixtures) while a baseline→consolidate→prove loop guarantees coverage and behavioral guarantees are unchanged (coverage-diff per file + deliberate source break, escalating to mutation score for high-stakes suites). `techniques.md` holds the before/after pattern catalog.
 - **deep-analysis** — Explicitly-invoked depth harness (`/deep-analysis`) that runs a diverge → refute → converge loop with fresh-context adversarial sub-agents, killing weak directions on majority-refute with Claude as final arbiter. For high-stakes design, architecture, and tradeoff calls where getting it right beats getting it fast.
 - **findings-triage** — Turns any findings report (audit, code review, security or UX review) into user-owned decisions. Claude writes `findings.json`; a local key-protected page (served by `visual-companion --triage`) shows each finding with Resolve (and which fix) or Allow, plus notes, saving to `decisions.json` as you go; **Send to Claude** hands back, and `scripts/collate.py` turns the decisions into Markdown for `/to-tickets`. Local server, not a claude.ai Artifact. See [ADR 0022](docs/decisions/0022-add-findings-triage-on-visual-companion.md).
+- **mockup-review** — Review loop for HTML mockups or pages of a running site. A local key-protected page (served by `visual-companion --review`) shows each Mockup in an iframe at 1440/768/375; the user pins Comments to elements and sends them as a Batch; Claude edits the sources and replies per Comment (Changed, Question, Declined); the user marks each Resolved or Reopens it, and repeats. Running sites are proxied so Pins work and frame-blocking headers do not apply. See [ADR 0025](docs/decisions/0025-add-mockup-review-on-visual-companion.md).
 - **grill-me-codex** (+ family) — Two-act plan hardening (`/grill-me-codex`). Act 1 interviews you one question at a time until intent is locked (the `grill-with-docs-codex` variant additionally challenges your plan against `CONTEXT.md`/ADRs and updates them inline); Act 2 hands the plan to Codex for adversarial cross-model review, converging via `VERDICT:APPROVED`/`REVISE`. Installs `grill-me-codex`, `grill-with-docs-codex`, and `codex-plan-review` (which intentionally coexists with the custom `codex-review` skill above) via `npx skills add tsmura/grill-me-codex` from [tsmura's grill-me-codex](https://github.com/tsmura/grill-me-codex) (MIT); `codex-build` is skipped automatically (broken upstream `SKILL.md` YAML).
 - **impeccable** — Frontend design/critique skill (`/impeccable`) covering UX review, visual hierarchy, accessibility, theming, and reusable design systems. Moved from a plugin to a skill in v2 (it is a single self-contained skill with no MCP/hooks), installed via `npx skills add pbakaus/impeccable` from [pbakaus/impeccable](https://github.com/pbakaus/impeccable).
 - **mattpocock/skills** — All of [Matt Pocock's skills](https://github.com/mattpocock/skills) (MIT), installed via `npx skills add mattpocock/skills --skill '*' -g -y --copy`.
@@ -162,6 +163,7 @@ wired it into `~/.claude/settings.json`, the script unwires it and deletes
 │   │   ├── SKILL.md                        # Findings → Resolve/Allow decisions → collate → tickets
 │   │   ├── scripts/collate.py              # decisions.json + findings.json → Markdown
 │   │   └── tests/collate.test.sh
+│   ├── mockup-review/SKILL.md              # Pin Comments on mockups → Batch → Revision → check, repeat
 │   ├── pickup/
 │   │   ├── SKILL.md                        # /pickup session recap from artifacts
 │   │   └── scripts/extract_session.py      # Session JSONL extractor
@@ -183,6 +185,8 @@ wired it into `~/.claude/settings.json`, the script unwires it and deletes
 │           ├── grill-server.cjs            # Grill mode server (--grill)
 │           ├── triage-server.cjs           # Triage mode server (--triage)
 │           ├── triage-page.html            # Triage UI page
+│           ├── review-server.cjs           # Mockup review mode server (--review)
+│           ├── review-page.html            # Mockup review UI page
 │           ├── ae-static.cjs + ae/         # Vendored Applied Entropy CSS, fonts, mark (served at /ae/)
 │           └── …                           # server.cjs + start/stop-server + frame-template (upstream, AE-styled)
 ├── AGENTS.md                               # Home rules; shared-rules block synced to ~/.claude/AGENTS.md

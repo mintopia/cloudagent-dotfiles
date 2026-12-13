@@ -27,6 +27,9 @@ if [[ "$SESSION_DIR" == */.grill/session-* ]]; then
 elif [[ "$SESSION_DIR" == */.triage/session-* ]]; then
   PROJECT_DIR="${SESSION_DIR%/.triage/session-*}"
   PREFIX="triage-ui"
+elif [[ "$SESSION_DIR" == */.review/session-* ]]; then
+  PROJECT_DIR="${SESSION_DIR%/.review/session-*}"
+  PREFIX="review-ui"
 fi
 SLUG="$(basename "${PROJECT_DIR:-visual-companion}" | tr '[:upper:]' '[:lower:]' | tr -c 'a-z0-9\n-' '-' | tr -s '-' | sed 's/^-//; s/-$//' | cut -c1-40 | sed 's/-$//')"
 if command -v tmux >/dev/null 2>&1; then

@@ -18,10 +18,12 @@
 #                         under <project-dir>/.grill/ instead of mockups.
 #   --triage              Serve the findings triage UI (triage-server.cjs) with its
 #                         session under <project-dir>/.triage/ instead of mockups.
-#   --status              With --grill or --triage: print the newest unfinished
+#   --review              Serve the mockup review UI (review-server.cjs) with its
+#                         session under <project-dir>/.review/ instead of mockups.
+#   --status              With --grill, --triage or --review: print the newest unfinished
 #                         session as JSON (resume detection) and exit without
 #                         starting. --grill-status is the same.
-#   --new                 With --grill or --triage: start a fresh session instead
+#   --new                 With --grill, --triage or --review: start a fresh session instead
 #                         of resuming the newest unfinished one.
 #   --foreground          Run server in the current terminal (no backgrounding).
 #   --background          Force background mode (overrides Codex auto-foreground).
@@ -62,6 +64,10 @@ while [[ $# -gt 0 ]]; do
       ;;
     --triage)
       MODE="triage"
+      shift
+      ;;
+    --review)
+      MODE="review"
       shift
       ;;
     --status|--grill-status)
@@ -171,7 +177,7 @@ if [[ -n "$MODE" ]]; then
       ANSWERED="$(ls "$SESSION_DIR"/answers-*.json 2>/dev/null | wc -l | tr -d ' ')"
       node -e 'console.log(JSON.stringify({type: "grill-status", unfinished: process.argv[1], rounds: +process.argv[2], answered: +process.argv[3]}))' "$SESSION_DIR" "$ROUNDS" "$ANSWERED"
     else
-      node -e 'console.log(JSON.stringify({type: "triage-status", unfinished: process.argv[1]}))' "$SESSION_DIR"
+      node -e 'console.log(JSON.stringify({type: process.argv[2] + "-status", unfinished: process.argv[1]}))' "$SESSION_DIR" "$MODE"
     fi
     exit 0
   fi
@@ -187,6 +193,8 @@ if [[ -n "$MODE" ]]; then
   export BRAINSTORM_RESUMED="$RESUMED"
   export BRAINSTORM_PORT_FILE="${MODE_ROOT}/.last-port"
   export BRAINSTORM_TOKEN_FILE="${MODE_ROOT}/.last-token"
+  BRAINSTORM_PROJECT_DIR="$(cd "$PROJECT_DIR" && pwd -P)"
+  export BRAINSTORM_PROJECT_DIR
   SERVER_FILE="${MODE}-server.cjs"
 elif [[ -n "$PROJECT_DIR" ]]; then
   SESSION_DIR="${PROJECT_DIR}/.visual-companion/brainstorm/${SESSION_ID}"
@@ -210,7 +218,7 @@ mkdir -p "${SESSION_DIR}/content" "$STATE_DIR"
 if [[ -n "$PROJECT_DIR" ]] && EXCLUDE="$(git -C "$PROJECT_DIR" rev-parse --git-path info/exclude 2>/dev/null)"; then
   [[ "$EXCLUDE" == /* ]] || EXCLUDE="${PROJECT_DIR}/${EXCLUDE}"
   mkdir -p "$(dirname "$EXCLUDE")"
-  for pat in .grill/ .triage/ .visual-companion/; do
+  for pat in .grill/ .triage/ .review/ .visual-companion/; do
     grep -qxF "$pat" "$EXCLUDE" 2>/dev/null || echo "$pat" >> "$EXCLUDE"
   done
 fi

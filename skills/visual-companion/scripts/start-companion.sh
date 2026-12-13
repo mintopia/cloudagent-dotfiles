@@ -27,7 +27,10 @@ done
 # capped so the DNS label stays well under 63 chars.
 SLUG="$(basename "${PROJECT_DIR:-visual-companion}" | tr '[:upper:]' '[:lower:]' | tr -c 'a-z0-9\n-' '-' | tr -s '-' | sed 's/^-//; s/-$//' | cut -c1-40 | sed 's/-$//')"
 FORWARD_PREFIX="grill"
-for a in "$@"; do [[ "$a" == "--triage" ]] && FORWARD_PREFIX="triage"; done
+for a in "$@"; do
+  [[ "$a" == "--triage" ]] && FORWARD_PREFIX="triage"
+  [[ "$a" == "--review" ]] && FORWARD_PREFIX="review"
+done
 FORWARD_HOSTNAME="${FORWARD_PREFIX}-${SLUG:-project}"
 
 # Detect a Cloud Agent workspace the same way the cloudagent skill/hooks and

@@ -1,0 +1,528 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mockup review</title>
+<link rel="icon" href="/ae/assets/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/ae/css/applied-entropy.css">
+<link rel="stylesheet" href="/ae/css/applied-entropy-icons.css">
+<style>
+html, body { height: 100%; }
+body { margin: 0; font-size: var(--ae-text-ui); line-height: 1.45; display: flex; flex-direction: column; overflow: hidden; }
+button, input, select, textarea { font: inherit; color: inherit; }
+code { overflow-wrap: anywhere; }
+
+.bar { background: var(--ae-panel); border-bottom: 1px solid var(--ae-border); padding: 8px 14px; display: grid; gap: 8px; flex: none; }
+.row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; min-width: 0; }
+.row .grow { flex: 1 1 0; min-width: 0; }
+.brand { display: flex; align-items: center; gap: 10px; }
+.brand img { width: 22px; height: 22px; }
+.brand .mark-dark { display: none; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .brand .mark-light { display: none; } :root:not([data-theme="light"]) .brand .mark-dark { display: block; } }
+:root[data-theme="dark"] .brand .mark-light { display: none; }
+:root[data-theme="dark"] .brand .mark-dark { display: block; }
+h1 { margin: 0; font: var(--ae-weight-display) 18px/1.2 var(--ae-font-display); letter-spacing: -0.01em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.status { font-size: 13.5px; color: var(--ae-muted); }
+.status.strong { color: var(--ae-fg); font-weight: 600; }
+.status.warn { color: var(--ae-warning); font-weight: 600; }
+
+.tabs { display: flex; gap: 2px; flex-wrap: wrap; }
+.tabs button { border: 0; border-bottom: 2px solid transparent; background: transparent; min-height: 32px; padding: 0 12px; cursor: pointer; font-weight: 500; color: var(--ae-muted); }
+.tabs button:hover { color: var(--ae-fg); }
+.tabs button[aria-selected="true"] { color: var(--ae-fg); font-weight: 700; border-bottom-color: var(--ae-accent); }
+.tabs button:focus-visible, .seg button:focus-visible { outline: none; box-shadow: var(--ae-ring); }
+.seg button { border: 0; background: transparent; min-height: 30px; padding: 0 12px; border-radius: 4px; cursor: pointer; font-size: 14px; font-weight: 500; color: var(--ae-muted); white-space: nowrap; }
+.seg button:hover { color: var(--ae-fg); }
+.seg button[aria-pressed="true"] { background: var(--ae-panel); color: var(--ae-fg); font-weight: 600; box-shadow: 0 1px 2px rgb(11 13 23 / 0.12), 0 0 0 1px var(--ae-border); }
+#pin[aria-pressed="true"] { background: var(--ae-selected); border-color: var(--ae-accent); box-shadow: 0 0 0 1px var(--ae-accent); }
+kbd { font: 600 12px var(--ae-font-mono); border: 1px solid var(--ae-border-strong); border-radius: var(--ae-radius-xs); padding: 0 4px; color: var(--ae-muted); }
+
+.work { flex: 1; display: flex; min-height: 0; position: relative; }
+.stage { flex: 1; min-width: 0; overflow: auto; background: var(--ae-canvas); padding: 16px; position: relative; }
+.empty { max-width: 56ch; margin: 40px auto; }
+.pane { position: relative; margin: 0 auto; background: var(--ae-panel); box-shadow: 0 0 0 1px var(--ae-border-strong), var(--ae-shadow-control); }
+.pane[hidden] { display: none; }
+.scaler { position: absolute; left: 0; top: 0; transform-origin: 0 0; overflow: hidden; }
+.scaler iframe { width: 100%; height: 100%; border: 0; display: block; background: #fff; }
+.overlay { position: absolute; inset: 0; pointer-events: none; }
+.marker { position: absolute; width: 22px; height: 22px; margin: -11px 0 0 -11px; border-radius: 50%; background: var(--ae-accent); color: var(--ae-accent-fg); border: 2px solid var(--ae-panel); font: 700 12px/18px var(--ae-font-text); text-align: center; pointer-events: auto; cursor: pointer; padding: 0; transform: scale(var(--inv, 1)); }
+.marker.hl { box-shadow: 0 0 0 3px var(--ae-fg); }
+.marker:focus-visible { outline: none; box-shadow: var(--ae-ring); }
+.hover-box { position: absolute; border: 2px solid var(--ae-accent); background: color-mix(in srgb, var(--ae-accent) 12%, transparent); pointer-events: none; }
+.pinbox { position: absolute; z-index: 3; width: 280px; max-width: calc(100% - 8px); padding: 10px; display: grid; gap: 8px; background: var(--ae-panel); border: 1px solid var(--ae-border-strong); border-left: 3px solid var(--ae-accent); border-radius: var(--ae-radius-card); box-shadow: var(--ae-shadow-overlay); }
+.pinbox[hidden] { display: none; }
+.pinbox .sel { font: 12px var(--ae-font-mono); color: var(--ae-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.actions { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.pinning .pane { cursor: crosshair; }
+
+aside { width: 360px; flex: none; border-left: 1px solid var(--ae-border); background: var(--ae-panel); display: flex; flex-direction: column; min-height: 0; }
+aside[hidden] { display: none; }
+.side-head { padding: 10px 14px; border-bottom: 1px solid var(--ae-border); display: grid; gap: 8px; }
+.side-body { flex: 1; overflow: auto; padding: 12px 14px 24px; display: grid; gap: 18px; align-content: start; }
+.group h2 { font: 600 13.5px/1.4 var(--ae-font-text); color: var(--ae-muted); margin: 0 0 8px; display: flex; gap: 10px; align-items: center; }
+.group h2::after { content: ""; flex: 1; height: 1px; background: var(--ae-border); }
+.group.attn h2 { color: var(--ae-fg); font-weight: 700; }
+.group summary { cursor: pointer; font: 600 13.5px/1.4 var(--ae-font-text); color: var(--ae-muted); }
+.list { display: grid; gap: 8px; margin-top: 8px; }
+.item { border: 1px solid var(--ae-border); border-left: 3px solid var(--ae-border-strong); border-radius: var(--ae-radius-card); background: var(--ae-panel); padding: 8px 10px; display: grid; gap: 6px; }
+.item.attn, .item.sel { border-left-color: var(--ae-accent); }
+.item.sel { background: var(--ae-selected); }
+.item-head { display: grid; grid-template-columns: auto 1fr; gap: 2px 8px; border: 0; background: transparent; padding: 0; text-align: left; cursor: pointer; width: 100%; }
+.item-head:focus-visible { outline: none; box-shadow: var(--ae-ring); border-radius: var(--ae-radius-xs); }
+.num { font-weight: 700; font-size: 13px; color: var(--ae-muted); font-variant-numeric: tabular-nums; min-width: 2ch; }
+.first { font-weight: 600; overflow-wrap: anywhere; }
+.meta { grid-column: 2; font-size: 12.5px; color: var(--ae-muted); overflow-wrap: anywhere; }
+.meta .detached { color: var(--ae-warning); font-weight: 600; }
+.thread { display: grid; gap: 6px; }
+.msg { font-size: 14px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.msg b { font-weight: 700; margin-right: 4px; }
+.msg.claude { padding-left: 8px; border-left: 2px solid var(--ae-border-strong); }
+.linkbtn { border: 0; background: transparent; padding: 0; color: var(--ae-muted); text-decoration: underline; cursor: pointer; font-size: 13px; justify-self: start; }
+.linkbtn:hover { color: var(--ae-fg); }
+.linkbtn:focus-visible { outline: none; box-shadow: var(--ae-ring); border-radius: var(--ae-radius-xs); }
+textarea.ae-textarea { min-height: 64px; font-size: 14px; }
+.none { color: var(--ae-muted); font-size: 13.5px; }
+
+.side-toggle { display: inline-flex; }
+@media (max-width: 899px) {
+  aside { position: absolute; right: 0; top: 0; bottom: 0; z-index: 10; max-width: 92vw; box-shadow: var(--ae-shadow-overlay); }
+}
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+</head>
+<body>
+<hr class="ae-spectrum-rule">
+<div class="bar">
+  <div class="row">
+    <div class="brand">
+      <picture>
+        <img class="mark-light" src="/ae/assets/mark-small.svg" alt="" width="22" height="22">
+        <img class="mark-dark" src="/ae/assets/mark-small-reversed.svg" alt="" width="22" height="22">
+      </picture>
+      <h1 id="title">Mockup review</h1>
+    </div>
+    <span class="status grow" id="status" role="status"></span>
+    <button class="ae-btn ae-btn--ghost ae-btn--sm" id="finish" type="button">Finish review</button>
+    <button class="ae-btn ae-btn--secondary ae-btn--sm side-toggle" id="side-toggle" type="button" aria-expanded="true" aria-controls="side">Comments</button>
+  </div>
+  <div class="row">
+    <div class="tabs grow" id="tabs" role="tablist" aria-label="Mockups"></div>
+    <div class="seg ae-segmented" role="group" aria-label="Viewport width" id="vp"></div>
+    <button class="ae-btn ae-btn--ghost ae-btn--sm" id="pin" type="button" aria-pressed="false" title="Pin mode (C)">Pin mode <kbd>C</kbd></button>
+    <button class="ae-btn ae-btn--primary ae-btn--sm" id="send" type="button" disabled>Send to Claude</button>
+  </div>
+</div>
+<div class="work" id="work">
+  <div class="stage" id="stage"></div>
+  <aside id="side" aria-label="Comments">
+    <div class="side-head">
+      <button class="ae-btn ae-btn--secondary ae-btn--sm" id="add" type="button">Add comment</button>
+      <div id="composer" hidden>
+        <textarea class="ae-textarea" id="composer-text" aria-label="New comment" placeholder="Comment on this mockup…"></textarea>
+        <div class="actions" style="margin-top:6px"><button class="ae-btn ae-btn--primary ae-btn--sm" id="composer-save" type="button">Save</button><button class="ae-btn ae-btn--ghost ae-btn--sm" id="composer-cancel" type="button">Cancel</button></div>
+      </div>
+    </div>
+    <div class="side-body" id="side-body"></div>
+  </aside>
+</div>
+
+<script>
+const PRESETS = [1440, 768, 375];
+const GROUPS = [
+  ["open", "To send", "Not sent yet."],
+  ["sent", "With Claude", "Waiting for the revision."],
+  ["replied", "Check", "Claude has replied. Resolve or reopen."],
+  ["resolved", "Resolved", ""]
+];
+const KIND = {changed: "Changed", question: "Question", declined: "Declined"};
+let S = null, cur = null, width = 1440, pinMode = false, scale = 1;
+let lastRev = null, focusId = null, pendingFocus = null, sig = "", note = "", noteWarn = false;
+let sideOpen = !matchMedia("(max-width: 899px)").matches;
+let detached = new Set(), composer = null;
+let unpinnedOpen = false;
+const frames = new Map();
+const drafts = {};
+const expanded = new Set(), editing = new Set();
+const $ = id => document.getElementById(id);
+
+function h(tag, attrs = {}, ...kids) {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (v == null || v === false) continue;
+    if (k === "class") el.className = v; else if (k.startsWith("on")) el.addEventListener(k.slice(2), v); else el.setAttribute(k, v === true ? "" : v);
+  }
+  for (const k of kids) if (k != null) el.append(k);
+  return el;
+}
+function api(path, body) {
+  return fetch(path, {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body), credentials: "same-origin"})
+    .then(r => r.json().then(j => { if (!r.ok) throw new Error(j.error || r.status); return j; }));
+}
+function act(path, body) {
+  return api(path, body).then(j => { setNote(""); return fetchState().then(() => j); })
+    .catch(e => { setNote("Not saved: " + e.message, true); throw e; });
+}
+function setNote(msg, warn) { note = msg; noteWarn = !!warn; renderStatus(); }
+
+const mockups = () => (S && S.mockups && S.mockups.mockups) || [];
+const mockupById = id => mockups().find(m => m.id === id);
+const finished = () => !!S && S.status === "finished";
+function docOf(f) { try { return f.iframe.contentDocument; } catch (_) { return null; } }
+function locOf(f) { try { const l = f.iframe.contentWindow.location; return l.pathname + l.search + l.hash; } catch (_) { return null; } }
+
+function renderStatus() {
+  const el = $("status");
+  let msg = "", cls = "status";
+  if (note) { msg = note; cls += noteWarn ? " warn" : " strong"; }
+  else if (!S) msg = "Loading…";
+  else if (S.status === "finished") { msg = "Review finished"; cls += " strong"; }
+  else if (S.batch) { msg = "Claude is revising"; cls += " strong"; }
+  else if (S.status === "waiting-for-mockups") { msg = S.mockups_error ? "mockups.json problem: " + S.mockups_error : "Waiting for Claude"; cls += S.mockups_error ? " warn" : " strong"; }
+  else if (S.revision_error) { msg = "Revision problem: " + S.revision_error; cls += " warn"; }
+  el.className = cls + " grow"; el.textContent = msg;
+}
+
+function renderBar() {
+  const list = mockups();
+  $("title").textContent = (S && S.mockups && S.mockups.title) || "Mockup review";
+  document.title = $("title").textContent;
+  const tabs = $("tabs"); tabs.textContent = "";
+  list.forEach(m => {
+    const b = h("button", {type: "button", role: "tab", "aria-selected": String(m.id === cur)}, m.label);
+    b.addEventListener("click", () => selectTab(m.id));
+    tabs.append(b);
+  });
+  const vp = $("vp"); vp.textContent = "";
+  PRESETS.forEach(w => {
+    const b = h("button", {type: "button", "aria-pressed": String(w === width)}, String(w));
+    b.addEventListener("click", () => setWidth(w));
+    vp.append(b);
+  });
+  $("pin").setAttribute("aria-pressed", String(pinMode));
+  $("pin").disabled = finished() || !cur;
+  $("add").disabled = finished() || !cur;
+  $("finish").disabled = finished() || !S || S.status === "waiting-for-mockups";
+  const open = S ? S.comments.filter(c => c.state === "open").length : 0;
+  const send = $("send");
+  send.textContent = open ? `Send to Claude (${open})` : "Send to Claude";
+  send.disabled = finished() || !S || !!S.batch || open === 0;
+  $("side-toggle").textContent = `Comments (${S ? S.comments.length : 0})`;
+  $("side-toggle").setAttribute("aria-expanded", String(sideOpen));
+  $("side").hidden = !sideOpen;
+  $("work").classList.toggle("pinning", pinMode);
+}
+
+function syncPanes() {
+  const stage = $("stage");
+  const list = mockups();
+  for (const [id, f] of frames) if (!list.some(m => m.id === id)) { f.pane.remove(); frames.delete(id); }
+  list.forEach(m => {
+    let f = frames.get(m.id);
+    if (!f) {
+      const iframe = h("iframe", {title: m.label, src: m.src});
+      const overlay = h("div", {class: "overlay"});
+      const hover = h("div", {class: "hover-box", hidden: true});
+      overlay.append(hover);
+      const scaler = h("div", {class: "scaler"}, iframe, overlay);
+      const pane = h("div", {class: "pane", hidden: true}, scaler);
+      f = {iframe, overlay, hover, scaler, pane, src: m.src};
+      iframe.addEventListener("load", () => attach(m.id));
+      frames.set(m.id, f); stage.append(pane);
+    } else if (f.src !== m.src) { f.src = m.src; f.iframe.src = m.src; }
+  });
+  const empty = $("empty-msg");
+  if (!list.length) {
+    if (!empty) $("stage").append(h("div", {class: "ae-empty ae-empty--boxed empty", id: "empty-msg"}, "Waiting for Claude to write the mockups."));
+  } else if (empty) empty.remove();
+  if (!list.some(m => m.id === cur)) cur = list.length ? list[0].id : null;
+  frames.forEach((f, id) => { f.pane.hidden = id !== cur; });
+}
+
+function layout() {
+  const st = $("stage");
+  const aw = Math.max(200, st.clientWidth - 32), ah = Math.max(200, st.clientHeight - 32);
+  scale = Math.min(1, aw / width);
+  frames.forEach(f => {
+    f.pane.style.width = width * scale + "px"; f.pane.style.height = ah + "px";
+    f.scaler.style.width = width + "px"; f.scaler.style.height = ah / scale + "px";
+    f.scaler.style.transform = `scale(${scale})`;
+    f.pane.style.setProperty("--inv", String(1 / scale));
+  });
+  if (pbox) placePbox();
+  requestAnimationFrame(refreshMarkers);
+}
+
+function uniqueSelector(el) {
+  const doc = el.ownerDocument, esc = doc.defaultView.CSS.escape;
+  const parts = [];
+  for (let n = el; n && n.nodeType === 1 && n !== doc.documentElement; n = n.parentElement) {
+    if (n === doc.body) { parts.unshift("body"); break; }
+    if (n.id && doc.querySelectorAll("#" + esc(n.id)).length === 1) { parts.unshift("#" + esc(n.id)); break; }
+    let i = 1;
+    for (let s = n.previousElementSibling; s; s = s.previousElementSibling) if (s.localName === n.localName) i++;
+    parts.unshift(n.localName + ":nth-of-type(" + i + ")");
+  }
+  const joined = parts.join(" > ");
+  return (joined.startsWith("body > ") ? joined.slice(7) : joined).slice(0, 1000);
+}
+
+function attach(id) {
+  const f = frames.get(id), doc = f && docOf(f);
+  if (!doc) return;
+  const win = f.iframe.contentWindow;
+  const tick = () => { if (id === cur) requestAnimationFrame(refreshMarkers); };
+  doc.addEventListener("scroll", tick, true);
+  win.addEventListener("resize", tick);
+  doc.addEventListener("mousemove", e => {
+    if (!pinMode || id !== cur || !e.target || e.target.nodeType !== 1) { f.hover.hidden = true; return; }
+    const r = e.target.getBoundingClientRect();
+    Object.assign(f.hover.style, {left: r.left + "px", top: r.top + "px", width: r.width + "px", height: r.height + "px"});
+    f.hover.hidden = false;
+  }, true);
+  doc.addEventListener("mouseleave", () => { f.hover.hidden = true; });
+  doc.addEventListener("click", e => {
+    if (!pinMode || id !== cur || finished()) return;
+    e.preventDefault(); e.stopPropagation();
+    const el = e.target;
+    if (!el || el.nodeType !== 1) return;
+    const r = el.getBoundingClientRect();
+    openPinned(f, {
+      selector: uniqueSelector(el), x: Math.round(e.clientX - r.left), y: Math.round(e.clientY - r.top),
+      excerpt: el.outerHTML.slice(0, 300)
+    }, e.clientX, e.clientY);
+  }, true);
+  doc.addEventListener("keydown", onKey);
+  if (id === cur) { requestAnimationFrame(refreshMarkers); if (pendingFocus) { const c = pendingFocus; pendingFocus = null; doFocus(c); } }
+}
+
+let pbox = null, pboxAt = null;
+function openPinned(f, pin, cx, cy) {
+  closePinned();
+  const ta = h("textarea", {class: "ae-textarea", "aria-label": "Pinned comment", placeholder: "Comment on this element…"});
+  ta.value = drafts.pinned || "";
+  ta.addEventListener("input", () => { drafts.pinned = ta.value; });
+  ta.addEventListener("keydown", e => { if (e.key === "Escape") closePinned(); });
+  const save = h("button", {class: "ae-btn ae-btn--primary ae-btn--sm", type: "button"}, "Save");
+  const cancel = h("button", {class: "ae-btn ae-btn--ghost ae-btn--sm", type: "button"}, "Cancel");
+  pbox = h("div", {class: "pinbox", role: "dialog", "aria-label": "New pinned comment"},
+    h("div", {class: "sel", title: pin.selector}, pin.selector), ta, h("div", {class: "actions"}, save, cancel));
+  pboxAt = {cx, cy};
+  f.pane.append(pbox); placePbox();
+  const loc = locOf(f);
+  cancel.addEventListener("click", closePinned);
+  save.addEventListener("click", () => {
+    const text = ta.value.trim();
+    if (!text) { ta.focus(); return; }
+    save.disabled = true;
+    act("comment", {mockup: cur, loc, width, pin, text}).then(() => { drafts.pinned = ""; closePinned(); }).catch(() => { save.disabled = false; });
+  });
+  ta.focus();
+}
+function placePbox() {
+  const pane = pbox.parentElement, w = Math.min(280, pane.clientWidth - 8);
+  pbox.style.left = Math.max(4, Math.min(pboxAt.cx * scale + 8, pane.clientWidth - w - 4)) + "px";
+  pbox.style.top = Math.max(4, Math.min(pboxAt.cy * scale + 12, pane.clientHeight - 170)) + "px";
+}
+function closePinned() { if (pbox) { pbox.remove(); pbox = null; } }
+
+function refreshMarkers() {
+  frames.forEach((f, id) => { if (id !== cur) f.overlay.querySelectorAll(".marker").forEach(m => m.remove()); });
+  const f = frames.get(cur);
+  if (!f || !S) return;
+  f.overlay.querySelectorAll(".marker").forEach(m => m.remove());
+  const doc = docOf(f), loc = locOf(f), next = new Set();
+  if (!doc) return;
+  S.comments.forEach((c, i) => {
+    if (c.mockup !== cur || c.state === "resolved" || !c.pin || c.width !== width || c.loc !== loc) return;
+    let el = null;
+    try { el = doc.querySelector(c.pin.selector); } catch (_) {}
+    if (!el) { next.add(c.id); return; }
+    const r = el.getBoundingClientRect();
+    const m = h("button", {class: "marker" + (c.id === focusId ? " hl" : ""), type: "button", "aria-label": "Comment " + (i + 1), title: "Comment " + (i + 1)}, String(i + 1));
+    m.style.left = r.left + c.pin.x + "px"; m.style.top = r.top + c.pin.y + "px";
+    m.addEventListener("click", () => { focusId = c.id; renderSidebar(true); const it = document.querySelector(`[data-cid="${c.id}"]`); if (it) it.scrollIntoView({block: "nearest"}); refreshMarkers(); });
+    f.overlay.append(m);
+  });
+  if ([...next].sort().join() !== [...detached].sort().join()) { detached = next; renderSidebar(); }
+}
+
+function selectTab(id) {
+  if (id === cur) return;
+  cur = id; closePinned(); focusId = null;
+  syncPanes(); renderBar(); layout(); renderSidebar(true);
+}
+function setWidth(w) { width = w; closePinned(); renderBar(); layout(); renderSidebar(true); }
+function setPin(on) {
+  pinMode = on && !finished();
+  if (!pinMode) { closePinned(); frames.forEach(f => { f.hover.hidden = true; }); }
+  renderBar();
+}
+
+function doFocus(c) {
+  const f = frames.get(c.mockup);
+  const go = () => {
+    const doc = docOf(f);
+    if (c.pin && doc) { let el = null; try { el = doc.querySelector(c.pin.selector); } catch (_) {} if (el) el.scrollIntoView({block: "center", inline: "center"}); }
+    refreshMarkers();
+  };
+  if (locOf(f) !== c.loc) { pendingFocus = c; try { f.iframe.contentWindow.location.href = c.loc; } catch (_) { f.iframe.src = c.loc; } setTimeout(() => { if (pendingFocus === c) { pendingFocus = null; go(); } }, 400); }
+  else go();
+}
+function focusComment(c) {
+  focusId = c.id;
+  const switched = c.mockup !== cur || (PRESETS.includes(c.width) && c.width !== width);
+  cur = c.mockup; if (PRESETS.includes(c.width)) width = c.width;
+  closePinned();
+  syncPanes(); renderBar(); layout(); renderSidebar(true);
+  if (switched) requestAnimationFrame(() => doFocus(c)); else doFocus(c);
+}
+
+function msgNode(m) {
+  const kind = m.from === "claude" && m.kind ? KIND[m.kind] || m.kind : null;
+  return h("div", {class: "msg " + m.from}, h("b", {}, m.from === "user" ? "You" : kind ? "Claude (" + kind + ")" : "Claude"), m.text);
+}
+function draftArea(key, label, initial, ph) {
+  const ta = h("textarea", {class: "ae-textarea", "data-key": key, "aria-label": label, placeholder: ph || ""});
+  ta.value = key in drafts ? drafts[key] : initial;
+  ta.addEventListener("input", () => { drafts[key] = ta.value; });
+  return ta;
+}
+function itemNode(c, i) {
+  const first = c.thread[0] || {text: ""}, last = c.thread[c.thread.length - 1] || {};
+  const m = mockupById(c.mockup);
+  const metaBits = [(m ? m.label : c.mockup) + " · " + c.width];
+  if (!m || c.loc !== m.src) metaBits.push(c.loc.replace(/^\/__review\/files\//, ""));
+  const meta = h("span", {class: "meta"}, metaBits.join(" · "));
+  if (detached.has(c.id)) meta.append(" · ", h("span", {class: "detached"}, "Pin detached"));
+  if (c.pin && !detached.has(c.id) && c.state !== "resolved") meta.append(" · pinned");
+  const head = h("button", {class: "item-head", type: "button"}, h("span", {class: "num"}, String(i + 1)), h("span", {class: "first"}, first.text.split("\n")[0]), meta);
+  head.addEventListener("click", () => focusComment(c));
+  const item = h("div", {class: "item" + (c.state === "replied" ? " attn" : "") + (c.id === focusId ? " sel" : ""), "data-cid": c.id}, head);
+  const open = expanded.has(c.id), multi = c.thread.length > 1;
+  const th = h("div", {class: "thread"});
+  (open ? c.thread : [last]).forEach(t => th.append(msgNode(t)));
+  if (multi) item.append(th);
+  if (multi) {
+    const b = h("button", {class: "linkbtn", type: "button", "aria-expanded": String(open)}, open ? "Hide thread" : `Show thread (${c.thread.length})`);
+    b.addEventListener("click", () => { open ? expanded.delete(c.id) : expanded.add(c.id); renderSidebar(true); });
+    item.append(b);
+  }
+  if (finished()) return item;
+  if (c.state === "open") {
+    if (editing.has(c.id)) {
+      const ta = draftArea("edit:" + c.id, "Edit comment " + (i + 1), last.text);
+      const save = h("button", {class: "ae-btn ae-btn--primary ae-btn--sm", type: "button"}, "Save");
+      const cancel = h("button", {class: "ae-btn ae-btn--ghost ae-btn--sm", type: "button"}, "Cancel");
+      cancel.addEventListener("click", () => { editing.delete(c.id); delete drafts["edit:" + c.id]; renderSidebar(true); });
+      save.addEventListener("click", () => {
+        const text = ta.value.trim(); if (!text) { ta.focus(); return; }
+        act("edit", {id: c.id, text}).then(() => { editing.delete(c.id); delete drafts["edit:" + c.id]; renderSidebar(true); });
+      });
+      item.append(ta, h("div", {class: "actions"}, save, cancel));
+    } else {
+      const acts = h("div", {class: "actions"});
+      if (last.from === "user") {
+        const e = h("button", {class: "ae-btn ae-btn--ghost ae-btn--sm", type: "button"}, "Edit");
+        e.addEventListener("click", () => { editing.add(c.id); renderSidebar(true); });
+        acts.append(e);
+      }
+      if (!c.batches.length) {
+        const d = h("button", {class: "ae-btn ae-btn--danger-ghost ae-btn--sm", type: "button"}, "Delete");
+        d.addEventListener("click", () => act("delete", {id: c.id}));
+        acts.append(d);
+      }
+      if (acts.children.length) item.append(acts);
+    }
+  } else if (c.state === "replied") {
+    const q = last.kind === "question";
+    const ta = draftArea("reply:" + c.id, "Reply to comment " + (i + 1), "", q ? "Your answer…" : "Reply to reopen…");
+    const res = h("button", {class: "ae-btn ae-btn--primary ae-btn--sm", type: "button"}, "Resolved");
+    const re = h("button", {class: "ae-btn ae-btn--secondary ae-btn--sm", type: "button"}, q ? "Answer" : "Reopen");
+    res.addEventListener("click", () => act("respond", {id: c.id, action: "resolve"}).then(() => { delete drafts["reply:" + c.id]; }));
+    re.addEventListener("click", () => {
+      const text = ta.value.trim(); if (!text) { ta.focus(); setNote("Write a reply first.", true); return; }
+      act("respond", {id: c.id, action: "reply", text}).then(() => { delete drafts["reply:" + c.id]; });
+    });
+    item.append(ta, h("div", {class: "actions"}, res, re));
+  }
+  return item;
+}
+
+function renderSidebar(force) {
+  if (!S) return;
+  const next = JSON.stringify([S.comments, [...detached], focusId, [...expanded], [...editing], cur, width, finished(), S.batch && S.batch.number]);
+  if (!force && next === sig) return;
+  sig = next;
+  const body = $("side-body");
+  const ae = document.activeElement, key = ae && body.contains(ae) ? ae.dataset.key : null;
+  const pos = key ? ae.selectionStart : 0, top = body.scrollTop;
+  body.textContent = "";
+  if (!S.comments.length) body.append(h("div", {class: "none"}, "No comments yet. Use Pin mode or Add comment."));
+  GROUPS.forEach(([state, label, hint]) => {
+    const items = S.comments.map((c, i) => [c, i]).filter(([c]) => c.state === state);
+    if (!items.length) return;
+    const list = h("div", {class: "list"}, ...items.map(([c, i]) => itemNode(c, i)));
+    if (state === "resolved") {
+      body.append(h("details", {class: "group"}, h("summary", {}, `${label} · ${items.length}`), list));
+    } else {
+      body.append(h("section", {class: "group" + (state === "replied" ? " attn" : "")}, h("h2", {title: hint}, `${label} · ${items.length}`), list));
+    }
+  });
+  if (key) { const t = body.querySelector(`[data-key="${CSS.escape(key)}"]`); if (t) { t.focus(); t.setSelectionRange(pos, pos); } }
+  body.scrollTop = top;
+}
+
+function openUnpinned() {
+  unpinnedOpen = true; $("composer").hidden = false; $("add").hidden = true;
+  $("composer-text").value = drafts.unpinned || ""; $("composer-text").focus();
+}
+function closeUnpinned() { unpinnedOpen = false; $("composer").hidden = true; $("add").hidden = false; }
+$("add").addEventListener("click", () => { if (!sideOpen) toggleSide(true); openUnpinned(); });
+$("composer-cancel").addEventListener("click", closeUnpinned);
+$("composer-text").addEventListener("input", e => { drafts.unpinned = e.target.value; });
+$("composer-text").addEventListener("keydown", e => { if (e.key === "Escape") closeUnpinned(); });
+$("composer-save").addEventListener("click", () => {
+  const text = $("composer-text").value.trim(), f = frames.get(cur);
+  if (!text || !f) { $("composer-text").focus(); return; }
+  act("comment", {mockup: cur, loc: locOf(f) || mockupById(cur).src, width, pin: null, text}).then(() => { drafts.unpinned = ""; closeUnpinned(); });
+});
+
+function toggleSide(on) { sideOpen = on; renderBar(); setTimeout(layout, 0); }
+$("side-toggle").addEventListener("click", () => toggleSide(!sideOpen));
+$("pin").addEventListener("click", () => setPin(!pinMode));
+$("send").addEventListener("click", () => act("send", {}));
+$("finish").addEventListener("click", () => {
+  const unresolved = S.comments.filter(c => c.state !== "resolved").length;
+  if (unresolved && !confirm(`${unresolved} comment${unresolved === 1 ? " is" : "s are"} not resolved. Finish the review anyway?`)) return;
+  act("finish", {});
+});
+
+function onKey(e) {
+  if (e.key === "Escape") { setPin(false); closeUnpinned(); if (matchMedia("(max-width: 899px)").matches && sideOpen) toggleSide(false); return; }
+  const t = e.target;
+  if ((e.key === "c" || e.key === "C") && !e.metaKey && !e.ctrlKey && !e.altKey && !(t && /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) || (t && t.isContentEditable))) setPin(!pinMode);
+}
+document.addEventListener("keydown", onKey);
+new ResizeObserver(layout).observe($("stage"));
+
+function load(s) {
+  S = s;
+  if (lastRev !== null && s.revision > lastRev) frames.forEach(f => { try { f.iframe.contentWindow.location.reload(); } catch (_) { f.iframe.src = f.iframe.src; } });
+  lastRev = s.revision;
+  syncPanes(); renderStatus(); renderBar(); layout(); renderSidebar();
+  if (finished() && pinMode) setPin(false);
+}
+function fetchState() {
+  return fetch("state", {credentials: "same-origin", cache: "no-store"}).then(r => r.json()).then(load);
+}
+function poll() {
+  fetchState().then(() => { if (note.startsWith("Connection lost")) setNote(""); })
+    .catch(() => setNote("Connection lost. Retrying…", true))
+    .finally(() => setTimeout(poll, 2000));
+}
+renderBar(); renderStatus();
+poll();
+</script>
+</body>
+</html>

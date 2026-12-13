@@ -39,3 +39,33 @@ The page shown after the spec or tickets are published (`done.json`), linking to
 **Tickets Round**:
 A Round of type `tickets` showing a proposed `to-tickets` breakdown: a card per ticket, a dependency graph, per-ticket approve / merge / split / note controls and a granularity question. Revisions are new Rounds until approved.
 _Avoid_: Breakdown page
+
+## Mockup review
+
+**Mockup review**:
+One run of reviewing a set of Mockups in the browser, from the first Comment until the user finishes it. Unfinished reviews are offered for resume.
+_Avoid_: Review session, design review
+
+**Mockup**:
+One page under review, shown as a tab: a self-contained HTML file or a page of a running site, local or remote.
+_Avoid_: Design, screen, prototype
+
+**Comment**:
+One piece of feedback on a Mockup, with or without a Pin, kept as a thread with Claude's Replies. Records the page state and viewport width it was written at. Open until the user marks it Resolved.
+_Avoid_: Feedback item, issue, note
+
+**Pin**:
+A point on a Mockup's element that a Comment is attached to. Detached when a Revision removes the element.
+_Avoid_: Marker, annotation
+
+**Batch**:
+The open Comments sent to Claude together with *Send to Claude*.
+_Avoid_: Submission (that is a grill term)
+
+**Reply**:
+Claude's answer to one Comment in a Revision: Changed (what was done), Question (needs a decision first) or Declined (why not).
+_Avoid_: Response
+
+**Revision**:
+Claude's update of the Mockups in response to one Batch, which the user then checks Comment by Comment: Resolved or Reopen.
+_Avoid_: Iteration, pass
