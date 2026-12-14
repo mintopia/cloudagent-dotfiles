@@ -11,8 +11,8 @@
 # group when the Bash turn ends, and the auto-resolved owner PID is the launcher
 # shell, which exits straight away. This wrapper fixes both: it runs the launcher
 # inside a detached tmux session (tmux reparents it, escaping the group reap) and
-# pins the owner PID to that session's shell, which lives on as `sleep infinity`
-# for the server's whole lifetime.
+# pins the owner PID to that session's shell, which waits on the server and
+# exits with it.
 #
 # Drop-in for start-companion.sh: same arguments, prints its server-started JSON
 # (or an error JSON) on stdout.
@@ -46,7 +46,7 @@ find_claude_pid() {
   for _ in $(seq 1 20); do
     [[ -z "$pid" || "$pid" -le 1 ]] && return 1
     args="$(ps -o args= -p "$pid" 2>/dev/null || true)"
-    if [[ "$args" =~ (^|/)claude([[:space:]]|$)|claude-code|/claude/versions/ ]]; then
+    if [[ "$args" =~ (^|/)claude([[:space:]]|$)|claude-code|/claude/versions/|Claude\.app/|/claude-[a-z-]*/ ]]; then
       printf '%s' "$pid"; return 0
     fi
     pid="$(ps -o ppid= -p "$pid" 2>/dev/null | tr -d ' ')"
@@ -72,12 +72,12 @@ if ! is_cloudagent || ! command -v tmux >/dev/null 2>&1; then
   exit 0
 fi
 
-# A previous run leaves the session parked on `sleep infinity`; replace it.
+# A previous run may still be waiting on its server; replace it.
 tmux kill-session -t "$SESSION" 2>/dev/null || true
 
 # Build a runner script so arg quoting survives the hand-off to tmux's shell. $$
-# is the runner's own PID; it owns the server and persists via `exec sleep
-# infinity`, so the watchdog's owner stays alive for the session's lifetime.
+# is the runner's own PID and the server's watchdog owner; it waits on the
+# server and exits with it, so an idle-stopped server takes the session with it.
 RUN="$(mktemp "$TMP/visual-companion-run.XXXXXX")"
 {
   echo '#!/usr/bin/env bash'
@@ -85,7 +85,9 @@ RUN="$(mktemp "$TMP/visual-companion-run.XXXXXX")"
   printf '%q' "$SCRIPT_DIR/start-companion.sh"
   for a in "$@"; do printf ' %q' "$a"; done
   printf ' > %q 2>&1\n' "$OUT"
-  echo 'exec sleep infinity'
+  printf 'STATE="$(sed -n %q %q | head -1)"\n' 's/.*"state_dir":"\([^"]*\)".*/\1/p' "$OUT"
+  echo 'PID="$(cat "$STATE/server.pid" 2>/dev/null)"'
+  echo 'while [[ -n "$PID" ]] && kill -0 "$PID" 2>/dev/null; do sleep 2; done'
 } > "$RUN"
 chmod +x "$RUN"
 

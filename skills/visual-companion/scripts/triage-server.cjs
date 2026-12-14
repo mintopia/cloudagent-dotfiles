@@ -106,7 +106,7 @@ function handleDone(req, res) {
 app.handle((req, res, url) => {
   if (url.pathname === '/favicon.ico') return send(res, 204, 'text/plain', '');
   if (!app.authorized(req, url.searchParams)) return send(res, 403, 'text/html', FORBIDDEN);
-  if (req.method === 'GET' && url.pathname === '/') return send(res, 200, 'text/html; charset=utf-8', PAGE, { 'Set-Cookie': app.sessionCookie() });
+  if (req.method === 'GET' && url.pathname === '/') return send(res, 200, 'text/html; charset=utf-8', PAGE, { 'Set-Cookie': app.sessionCookie(req) });
   if (req.method === 'GET' && url.pathname === '/state') return sendJson(res, 200, snapshot());
   if (req.method === 'POST' && url.pathname === '/decision') return handleDecision(req, res);
   if (req.method === 'POST' && url.pathname === '/done') return handleDone(req, res);

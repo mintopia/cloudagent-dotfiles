@@ -155,9 +155,15 @@ function h(tag, attrs = {}, ...kids) {
   for (const k of kids) if (k != null) el.append(k);
   return el;
 }
+if (new URLSearchParams(location.search).has("key")) history.replaceState(null, "", location.pathname + location.hash);
+function httpError(r) {
+  const msg = r.status === 403 ? "Session key rejected. Reopen the full URL including ?key=." : r.status === 502 ? "The server has stopped. Relaunch it from Claude." : "Server error " + r.status + ".";
+  return Object.assign(new Error(msg), {served: true});
+}
+const lostOr = e => e && e.served ? e.message : "Connection lost. Retrying…";
 function api(path, body) {
   return fetch(path, {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body), credentials: "same-origin"})
-    .then(r => r.json().then(j => { if (!r.ok) throw new Error(j.error || r.status); return j; }));
+    .then(r => r.json().catch(() => ({})).then(j => { if (!r.ok) throw j.error ? new Error(j.error) : httpError(r); return j; }));
 }
 function act(path, body) {
   return api(path, body).then(j => { setNote(""); return fetchState().then(() => j); })
@@ -528,11 +534,12 @@ function load(s) {
   if (finished() && pinMode) setPin(false);
 }
 function fetchState() {
-  return fetch("state", {credentials: "same-origin", cache: "no-store"}).then(r => r.json()).then(load);
+  return fetch("state", {credentials: "same-origin", cache: "no-store"}).then(r => r.ok ? r.json() : Promise.reject(httpError(r))).then(load);
 }
+let stateNote = false;
 function poll() {
-  fetchState().then(() => { if (note.startsWith("Connection lost")) setNote(""); })
-    .catch(() => setNote("Connection lost. Retrying…", true))
+  fetchState().then(() => { if (stateNote) { stateNote = false; setNote(""); } })
+    .catch(e => { stateNote = true; setNote(lostOr(e), true); })
     .finally(() => setTimeout(poll, 2000));
 }
 renderBar(); renderStatus();

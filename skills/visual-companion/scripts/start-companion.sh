@@ -46,6 +46,8 @@ fi
 
 # Cloud Agent path. Bind broadly so the forward proxy can reach the server;
 # url-host is a throwaway we overwrite once the forward exists.
+# The forward is HTTPS, so mode pages can use a cookie that survives being framed by another site.
+export BRAINSTORM_SECURE_COOKIE=1
 OUT="$("$SCRIPT_DIR/start-server.sh" --host 0.0.0.0 --url-host localhost "$@")"
 
 # start-server.sh prints either a server-started JSON or {"error":...}. On error
@@ -79,8 +81,15 @@ BASE_URL="$(cloudagent http-forwards list --json 2>/dev/null | node -e '
     const list = arr || [];
     const hit = list.find(f => Number(f.container_port) === port)
       || list.find(f => f.hostname === host);
-    process.stdout.write(hit && hit.url ? String(hit.url) : "");
+    const stale = hit && Number(hit.container_port) !== port;
+    process.stdout.write(hit && hit.url ? (stale ? "stale " + hit.id : String(hit.url)) : "");
   });' "$PORT" "$FORWARD_HOSTNAME")"
+
+# Same hostname on another port: the server moved (saved port was taken), so re-point the forward.
+if [[ "$BASE_URL" == stale\ * ]]; then
+  cloudagent http-forwards remove "${BASE_URL#stale }" >/dev/null 2>&1 || true
+  BASE_URL=""
+fi
 
 if [[ -z "$BASE_URL" ]]; then
   ADD="$(cloudagent http-forwards add --container "$PORT" --hostname "$FORWARD_HOSTNAME" --json)"

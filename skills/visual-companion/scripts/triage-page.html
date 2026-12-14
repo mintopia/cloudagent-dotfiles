@@ -181,10 +181,16 @@ function h(tag, attrs = {}, ...kids) {
   return el;
 }
 
+if (new URLSearchParams(location.search).has("key")) history.replaceState(null, "", location.pathname + location.hash);
+function httpError(r) {
+  const msg = r.status === 403 ? "Session key rejected. Reopen the full URL including ?key=." : r.status === 502 ? "The server has stopped. Relaunch it from Claude." : "Server error " + r.status + ".";
+  return Object.assign(new Error(msg), {served: true});
+}
+const lostOr = e => e && e.served ? e.message : "Connection lost. Retrying…";
 const timers = {}, chains = {}, pendingMerge = {};
 function api(path, body) {
   return fetch(path, {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body), credentials: "same-origin"})
-    .then(r => r.json().then(j => { if (!r.ok) throw new Error(j.error || r.status); return j; }));
+    .then(r => r.json().catch(() => ({})).then(j => { if (!r.ok) throw j.error ? new Error(j.error) : httpError(r); return j; }));
 }
 function persist(id, change, delay = 0) {
   pendingMerge[id] = {...(pendingMerge[id] || {}), ...change};
@@ -374,8 +380,8 @@ function load(snap) {
   if (snap.status !== status) setStatusFor(snap.status);
 }
 function poll() {
-  fetch("state", {credentials: "same-origin", cache: "no-store"}).then(r => r.json()).then(load)
-    .catch(() => setStatus("Connection lost. Retrying…", true))
+  fetch("state", {credentials: "same-origin", cache: "no-store"}).then(r => r.ok ? r.json() : Promise.reject(httpError(r))).then(load)
+    .catch(e => { status = ""; setStatus(lostOr(e), true); })
     .finally(() => setTimeout(poll, 3000));
 }
 

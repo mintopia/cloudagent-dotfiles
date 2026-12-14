@@ -24,7 +24,7 @@ function writeJsonAtomic(file, obj) {
 }
 
 function send(res, status, type, body, extra) {
-  res.writeHead(status, Object.assign({ 'Content-Type': type, 'Cache-Control': 'no-store' }, extra));
+  res.writeHead(status, Object.assign({ 'Content-Type': type, 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' }, extra));
   res.end(body);
 }
 const sendJson = (res, status, obj) => send(res, status, 'application/json', JSON.stringify(obj));
@@ -63,6 +63,15 @@ function cookies(req) {
   return out;
 }
 
+function browserCommand(url, { platform = process.platform, osRelease = require('os').release(), env = process.env } = {}) {
+  if (platform === 'darwin') return { bin: 'open', args: [url] };
+  if (platform === 'win32' || (platform === 'linux' && /microsoft/i.test(osRelease))) {
+    return { bin: 'rundll32.exe', args: ['url.dll,FileProtocolHandler', url] };
+  }
+  if (env.DISPLAY || env.WAYLAND_DISPLAY) return { bin: 'xdg-open', args: [url] };
+  return null;
+}
+
 function companion(mode) {
   const env = process.env;
   const sessionDir = env.BRAINSTORM_DIR || `/tmp/${mode}`;
@@ -72,6 +81,9 @@ function companion(mode) {
   const portFile = env.BRAINSTORM_PORT_FILE || null;
   const tokenFile = env.BRAINSTORM_TOKEN_FILE || null;
   const idleMs = Number(env.BRAINSTORM_IDLE_TIMEOUT_MS) || 4 * 60 * 60 * 1000;
+  const checkMs = Number(env.BRAINSTORM_LIFECYCLE_CHECK_MS) || 60 * 1000;
+  let ownerPid = Number(env.BRAINSTORM_OWNER_PID) || null;
+  const secureCookie = Boolean(env.BRAINSTORM_SECURE_COOKIE);
   fs.mkdirSync(stateDir, { recursive: true });
 
   const saved = tokenFile && readFile(tokenFile);
@@ -79,17 +91,22 @@ function companion(mode) {
   let cookieName = `${mode}-key`;
   let lastActivity = Date.now();
 
+  const touch = () => { lastActivity = Date.now(); };
   const authorized = (req, params) => {
     const key = params.get('key') || req.headers[`x-${mode}-key`] || cookies(req)[cookieName];
-    return Boolean(key) && safeEqual(key, token);
+    const ok = Boolean(key) && safeEqual(key, token);
+    if (ok) touch();
+    return ok;
   };
-  const sessionCookie = () => `${cookieName}=${token}; Path=/; HttpOnly; SameSite=Strict; Max-Age=2592000`;
-  const touch = () => { lastActivity = Date.now(); };
+  // Behind an HTTPS forward the page may sit in another site's frame, where only a partitioned cookie is sent.
+  const sessionCookie = req => {
+    const https = secureCookie || req.headers['x-forwarded-proto'] === 'https';
+    return `${cookieName}=${token}; Path=/; HttpOnly; Max-Age=2592000; ` + (https ? 'SameSite=None; Secure; Partitioned' : 'SameSite=Strict');
+  };
 
   const server = http.createServer();
   function handle(handler) {
     server.on('request', (req, res) => {
-      touch();
       const url = new URL(req.url, 'http://localhost');
       if (serveAe(url.pathname, res)) return;
       handler(req, res, url);
@@ -97,11 +114,23 @@ function companion(mode) {
   }
 
   function openBrowser(url) {
-    if (!env.BRAINSTORM_OPEN || (host !== '127.0.0.1' && host !== 'localhost')) return;
-    if (env.BRAINSTORM_OPEN_CMD) return exec(env.BRAINSTORM_OPEN_CMD + ' ' + JSON.stringify(url), () => {});
-    const launcher = { darwin: ['open', [url]], win32: ['cmd', ['/c', 'start', '', url]] }[process.platform] || ['xdg-open', [url]];
-    execFile(launcher[0], launcher[1], () => {});
+    if (!env.BRAINSTORM_OPEN) return undefined;
+    if (host !== '127.0.0.1' && host !== 'localhost') return `not opened: bound to ${host}, open the url yourself`;
+    if (env.BRAINSTORM_OPEN_CMD) { exec(env.BRAINSTORM_OPEN_CMD + ' ' + JSON.stringify(url), () => {}); return 'opened'; }
+    const cmd = browserCommand(url);
+    if (!cmd) return 'not opened: no display, open the url yourself';
+    execFile(cmd.bin, cmd.args, () => {});
+    return 'opened';
   }
+
+  function stop(reason) {
+    writePrivate(path.join(stateDir, 'server-stopped'), JSON.stringify({ reason, timestamp: Date.now() }) + '\n');
+    fs.rmSync(path.join(stateDir, 'server-info'), { force: true });
+    process.exit(0);
+  }
+  const ownerAlive = () => {
+    try { process.kill(ownerPid, 0); return true; } catch (e) { return e.code === 'EPERM'; }
+  };
 
   function listen(cb) {
     const savedPort = Number(portFile && readFile(portFile));
@@ -109,7 +138,11 @@ function companion(mode) {
     const tryPort = (port, retry) => {
       const onError = err => {
         if (err.code === 'EADDRINUSE' && retry) tryPort(0, false);
-        else { console.error(`${mode} server failed to bind: ${err.message}`); process.exit(1); }
+        else {
+          const hint = ['EPERM', 'EACCES', 'EADDRNOTAVAIL'].includes(err.code) ? ". If Claude Code's sandbox is on, rerun the launch with the sandbox disabled" : '';
+          console.log(JSON.stringify({ error: `${mode} server could not listen on ${host}:${port}: ${err.code || err.message}${hint}` }));
+          process.exit(1);
+        }
       };
       server.once('error', onError);
       server.listen(port, host, () => { server.removeListener('error', onError); cb(server.address().port); });
@@ -129,20 +162,21 @@ function companion(mode) {
         session_dir: sessionDir
       }, modeInfo(port), { state_dir: stateDir });
       if (onStarted) onStarted(info);
+      const browser = openBrowser(info.url);
+      if (browser) info.browser = browser;
       writePrivate(path.join(stateDir, 'server-info'), JSON.stringify(info) + '\n');
       fs.rmSync(path.join(stateDir, 'server-stopped'), { force: true });
       console.log(JSON.stringify(info));
-      openBrowser(info.url);
     });
+    // A PID already gone at start-up was resolved wrongly (WSL, SSH, other users); rely on the idle timeout instead.
+    if (ownerPid && !ownerAlive()) ownerPid = null;
     setInterval(() => {
-      if (Date.now() - lastActivity <= idleMs) return;
-      writePrivate(path.join(stateDir, 'server-stopped'), JSON.stringify({ reason: 'idle-timeout', timestamp: Date.now() }) + '\n');
-      fs.rmSync(path.join(stateDir, 'server-info'), { force: true });
-      process.exit(0);
-    }, 60000).unref();
+      if (ownerPid && !ownerAlive()) stop('owner-exited');
+      else if (Date.now() - lastActivity > idleMs) stop('idle-timeout');
+    }, checkMs).unref();
   }
 
   return { sessionDir, stateDir, server, authorized, sessionCookie, cookieName: () => cookieName, touch, handle, start };
 }
 
-module.exports = { companion, readFile, readJson, writePrivate, writeJsonAtomic, send, sendJson, readJsonBody, FORBIDDEN };
+module.exports = { companion, browserCommand, readFile, readJson, writePrivate, writeJsonAtomic, send, sendJson, readJsonBody, FORBIDDEN };

@@ -125,8 +125,9 @@ const s = http.createServer((req, res) => {
       res.writeHead(200, { 'Content-Type': 'text/html', 'X-Frame-Options': 'DENY', 'Content-Security-Policy': "frame-ancestors 'none'; script-src 'self'", 'Set-Cookie': 'sid=1; Domain=127.0.0.1; Path=/; HttpOnly' });
       return res.end('<!DOCTYPE html><title>Site</title><h1>Home</h1>');
     }
+    if (req.url === '/abs') { res.writeHead(200, { 'Content-Type': 'text/html' }); return res.end(`<script src="http://127.0.0.1:${s.address().port}/app.js"></script><a href="//127.0.0.1:${s.address().port}/x">x</a><a href="https://other.example/">o</a>`); }
     if (req.url === '/redir') { res.writeHead(302, { Location: `http://127.0.0.1:${s.address().port}/target?a=1` }); return res.end(); }
-    res.writeHead(200, { 'Content-Type': 'application/json' });
+    res.writeHead(200, { 'Content-Type': 'application/octet-stream' });
     res.end(JSON.stringify({ method: req.method, url: req.url, host: req.headers.host, origin: req.headers.origin || null, cookie: req.headers.cookie || '', referer: req.headers.referer || null, body }));
   });
 });
@@ -157,6 +158,7 @@ ok "site root is proxied, not the page"  'grep -q "<h1>Home</h1>" "$W/b"'
 ok "frame-blocking headers are stripped" '! grep -qi "x-frame-options\|content-security-policy" "$W/h"'
 ok "site cookies lose their domain"      'grep -i "^set-cookie: sid=1" "$W/h" | grep -vqi "domain="'
 ok "site redirects stay on the proxy"    '[ "$(curl -s -o /dev/null -w "%{redirect_url}" -b "$JAR" "$BASE/redir")" = "$BASE/target?a=1" ]'
+ok "own-origin links are made relative"  '[ "$(curl -s -b "$JAR" -H "Accept-Encoding: gzip" "$BASE/abs")" = "<script src=\"/app.js\"></script><a href=\"/x\">x</a><a href=\"https://other.example/\">o</a>" ]'
 ok "websocket upgrades are proxied"      'node -e "
   const s=require(\"net\").connect($PORT,\"127.0.0.1\",()=>s.write(\"GET /hmr HTTP/1.1\r\nHost: localhost\r\nCookie: $(grep review-key "$JAR" | awk "{print \$6\"=\"\$7}")\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n\r\n\"));
   let d=\"\";s.on(\"data\",c=>d+=c);s.on(\"close\",()=>process.exit(/101/.test(d)&&d.includes(\"hello /hmr 127.0.0.1:$UP\")?0:1));setTimeout(()=>process.exit(2),3000)"'

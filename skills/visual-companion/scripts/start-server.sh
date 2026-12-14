@@ -289,6 +289,10 @@ echo "$SERVER_PID" > "$PID_FILE"
 
 # Wait for server-started message (check log file)
 for _ in {1..50}; do
+  if grep -q '^{"error"' "$LOG_FILE" 2>/dev/null; then
+    grep -m1 '^{"error"' "$LOG_FILE"
+    exit 1
+  fi
   if grep -q "server-started" "$LOG_FILE" 2>/dev/null; then
     # Verify server is still alive after a short window (catches process reapers)
     alive="true"

@@ -509,15 +509,21 @@ function renderLog(decisions) {
   enhance($('log'));
 }
 
+if (new URLSearchParams(location.search).has("key")) history.replaceState(null, "", location.pathname + location.hash);
+function httpError(r) {
+  const msg = r.status === 403 ? "Session key rejected. Reopen the full URL including ?key=." : r.status === 502 ? "The server has stopped. Relaunch it from Claude." : "Server error " + r.status + ".";
+  return Object.assign(new Error(msg), {served: true});
+}
+const lostOr = e => e && e.served ? e.message : "Connection lost. Retrying…";
 function post(payload) {
-  fetch('/submit', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) })
-    .then(res => { if (!res.ok) throw new Error(res.status); poll(); })
-    .catch(e => setStatus('lost', 'Submit failed: ' + e.message));
+  fetch('submit', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) })
+    .then(res => { if (!res.ok) throw httpError(res); poll(); })
+    .catch(e => setStatus('lost', 'Submit failed: ' + (e.served ? e.message : 'connection lost')));
 }
 function setStatus(s, text) { const el = $('status'); el.dataset.s = s; el.textContent = text; }
 
 function poll() {
-  fetch('/state', { credentials: 'same-origin', cache: 'no-store' }).then(r => r.json()).then(s => {
+  fetch('state', { credentials: 'same-origin', cache: 'no-store' }).then(r => r.ok ? r.json() : Promise.reject(httpError(r))).then(s => {
     status = s.status;
     setStatus(s.status, LABEL[s.status] || s.status);
     rounds = s.rounds;
@@ -540,7 +546,7 @@ function poll() {
       return renderHandoff(last.round, last.answers.action);
     }
     renderWaiting(s.status);
-  }).catch(() => setStatus('lost', 'Connection lost. Retrying…'));
+  }).catch(e => setStatus('lost', lostOr(e)));
 }
 poll(); setInterval(poll, 2000);
 </script>

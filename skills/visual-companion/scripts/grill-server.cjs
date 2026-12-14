@@ -110,7 +110,7 @@ function notifyNewRounds() {
 app.handle((req, res, url) => {
   if (!app.authorized(req, url.searchParams)) return send(res, 403, 'text/html', FORBIDDEN);
   if (req.method === 'GET' && url.pathname === '/') {
-    return send(res, 200, 'text/html', PAGE, { 'Set-Cookie': app.sessionCookie() });
+    return send(res, 200, 'text/html', PAGE, { 'Set-Cookie': app.sessionCookie(req) });
   }
   if (req.method === 'GET' && url.pathname === '/state') return sendJson(res, 200, snapshot());
   if (req.method === 'POST' && url.pathname === '/submit') return handleSubmit(req, res);

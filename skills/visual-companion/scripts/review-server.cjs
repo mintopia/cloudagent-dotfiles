@@ -260,7 +260,7 @@ function handleReview(req, res, url) {
   if (req.method === 'GET' && route === '') {
     let page;
     try { page = fs.readFileSync(PAGE_FILE, 'utf-8'); } catch (e) { return send(res, 500, 'text/plain', 'review-page.html missing'); }
-    return send(res, 200, 'text/html; charset=utf-8', page, { 'Set-Cookie': app.sessionCookie() });
+    return send(res, 200, 'text/html; charset=utf-8', page, { 'Set-Cookie': app.sessionCookie(req) });
   }
   if (req.method === 'GET' && route === 'state') return sendJson(res, 200, snapshot());
   if (req.method === 'POST' && Object.hasOwn(MUTATIONS, route)) return handleMutation(req, res, route);
@@ -280,6 +280,7 @@ function withoutKey(pathAndQuery) {
 function siteHeaders(req, target) {
   const h = Object.assign({}, req.headers);
   h.host = target.host;
+  h['accept-encoding'] = 'identity';
   if (h.origin) h.origin = target.origin;
   if (h.referer) {
     try { const r = new URL(h.referer); h.referer = target.origin + withoutKey(r.pathname + r.search); } catch (e) { delete h.referer; }
@@ -296,6 +297,13 @@ function localise(location, target) {
   } catch (e) { return location; }
 }
 
+const TEXT_TYPES = /text\/html|text\/css|javascript|json|svg|xml/i;
+
+// Absolute links to the site itself would leave the proxy and lose same-origin pinning.
+function relativiseOrigin(text, target) {
+  return text.split(target.origin).join('').split('//' + target.host + '/').join('/');
+}
+
 function proxy(req, res, site) {
   const target = new URL(site);
   const up = (target.protocol === 'https:' ? https : http).request({
@@ -308,8 +316,19 @@ function proxy(req, res, site) {
     delete h['content-security-policy-report-only'];
     if (h.location) h.location = localise(h.location, target);
     if (h['set-cookie']) h['set-cookie'] = h['set-cookie'].map(c => c.replace(/;\s*domain=[^;]*/gi, ''));
-    res.writeHead(upRes.statusCode, h);
-    upRes.pipe(res);
+    if (!TEXT_TYPES.test(h['content-type'] || '') || h['content-encoding']) {
+      res.writeHead(upRes.statusCode, h);
+      return upRes.pipe(res);
+    }
+    const chunks = [];
+    upRes.on('data', c => chunks.push(c));
+    upRes.on('end', () => {
+      const body = Buffer.from(relativiseOrigin(Buffer.concat(chunks).toString('utf-8'), target));
+      delete h['transfer-encoding'];
+      h['content-length'] = body.length;
+      res.writeHead(upRes.statusCode, h);
+      res.end(body);
+    });
   });
   up.on('error', err => {
     if (!res.headersSent) send(res, 502, 'text/plain', `Could not reach ${target.origin}: ${err.code || err.message}`);

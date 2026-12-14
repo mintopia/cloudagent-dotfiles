@@ -53,8 +53,9 @@ ok "restart keeps the same url"          '[ "$(jq -r .url <<<"$OUT1B")" = "$URL1
 # Hostname fallback: forward exists on a stale port, same hostname.
 jq '.[0].container_port = 1' "$STORE" > "$STORE.tmp" && mv "$STORE.tmp" "$STORE"
 stopit "$OUT1B" >/dev/null
-ca bash "$SCRIPTS/start-companion.sh" --project-dir "$P1" >/dev/null
-ok "falls back to hostname match" '[ "$(adds)" -eq 1 ]'
+OUT1C="$(ca bash "$SCRIPTS/start-companion.sh" --project-dir "$P1")"
+ok "a forward on a stale port is replaced" 'grep -q "^remove f-grill-my-proj-one\$" "$STORE.log" && [ "$(adds)" -eq 2 ] && [ "$(jq -r .url <<<"$OUT1C")" = "$URL1" ]'
+jq "map(select(.container_port != 1))" "$STORE" > "$STORE.tmp" && mv "$STORE.tmp" "$STORE"
 
 OUT2="$(ca bash "$SCRIPTS/start-companion.sh" --project-dir "$P2")"
 ok "second project gets own hostname"  'grep -q "^add grill-second " "$STORE.log"'
@@ -92,6 +93,22 @@ ok "laptop launch prints server-started" '[ "$(jq -r .type <<<"$OUTL")" = server
 ok "laptop launch does not use tmux"     '! tmux has-session -t visual-companion-laptop 2>/dev/null'
 sleep 1
 ok "laptop server outlives the launch"   'kill -0 "$(cat "$(jq -r .state_dir <<<"$OUTL")/server.pid")"'
+
+ok "WebSocket accepts an https origin"  'node -e "
+  const s=require(\"net\").connect($(jq -r .port <<<"$OUTP"),\"127.0.0.1\",()=>s.write(\"GET /?key=$(jq -r .url <<<"$OUTP" | sed "s/.*key=//") HTTP/1.1\r\nHost: grill-x.example.test\r\nOrigin: https://grill-x.example.test\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n\r\n\"));
+  s.on(\"data\",d=>process.exit(/^HTTP\/1.1 101/.test(String(d))?0:1));setTimeout(()=>process.exit(2),2000)"'
+ok "WebSocket still refuses a foreign origin" 'node -e "
+  const s=require(\"net\").connect($(jq -r .port <<<"$OUTP"),\"127.0.0.1\",()=>s.write(\"GET /?key=$(jq -r .url <<<"$OUTP" | sed "s/.*key=//") HTTP/1.1\r\nHost: grill-x.example.test\r\nOrigin: https://evil.example\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n\r\n\"));
+  let d=\"\";s.on(\"data\",c=>d+=c);s.on(\"close\",()=>process.exit(/101/.test(d)?1:0));setTimeout(()=>process.exit(/101/.test(d)?1:0),1500)"'
+
+if command -v tmux >/dev/null 2>&1; then
+  mkdir -p "$W/tm"
+  OUTT="$(ca bash "$SCRIPTS/launch-persistent.sh" --project-dir "$W/tm" --triage)"
+  ok "cloud launch parks the server in tmux" 'tmux has-session -t triage-ui-tm 2>/dev/null'
+  kill "$(cat "$(jq -r .state_dir <<<"$OUTT")/server.pid")"; sleep 3
+  ok "tmux session ends when the server exits" '! tmux has-session -t triage-ui-tm 2>/dev/null'
+  tmux kill-session -t triage-ui-tm 2>/dev/null
+fi
 
 echo "Passed: $PASS  Failed: $FAIL"
 [ "$FAIL" -eq 0 ]
