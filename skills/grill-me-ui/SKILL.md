@@ -6,7 +6,7 @@ disable-model-invocation: true
 
 # Grill me (browser UI)
 
-1. Invoke the Skill tool with `grilling` and follow it for what to ask, in what order, and the recommended answers.
-2. Invoke the Skill tool with `grill-ui` and follow it for how every Round reaches the user and how their Submission comes back. Wherever `grilling` says to ask the user in the terminal, post a Round instead.
+1. Load the `grilling` skill (Skill tool in Claude Code; read its `SKILL.md` in Antigravity) and follow it for what to ask, in what order, and the recommended answers.
+2. Load the `grill-ui` skill and follow it for how every Round reaches the user and how their Submission comes back. Wherever `grilling` says to ask the user in the terminal, post a Round instead.
 
 Do not copy or paraphrase `grilling`; load it fresh each run.

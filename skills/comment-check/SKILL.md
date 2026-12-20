@@ -17,10 +17,11 @@ branch (default `main`), including the working tree.
 
 ## Steps
 
-1. **Dispatch the check.** Launch one `general-purpose` subagent via the
-   Agent/Task tool. Its entire prompt is the critic persona in
+1. **Dispatch the check.** Launch one read-only subagent (Claude Code: Agent/Task
+   tool with `subagent_type: general-purpose`; Antigravity: `invoke_subagent` with
+   `TypeName: "research"`). Its entire prompt is the critic persona in
    `references/comment-critic.md` plus the scope (the files or diff). Inherit the
-   parent model tier; do not hardcode a model ID. The persona is read-only — do
+   parent model tier; do not hardcode a model ID. The persona is read-only: do
    not restate its rules; the persona file is authoritative.
 
 2. **Report the verdict.** Surface the subagent's report unchanged: the

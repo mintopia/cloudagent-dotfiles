@@ -5,7 +5,7 @@ description: >
   catalog (150+ agents across 10 categories). Use this skill whenever you need to spawn
   a subagent and want to find one with the right expertise — e.g., "I need an agent that
   knows Kubernetes", "find me a security auditor", "what agents can help with database
-  migrations?", or any time you're about to use the Agent tool and the task would benefit
+  migrations?", or any time you're about to spawn a subagent and the task would benefit
   from a specialist. Also use when the user explicitly asks to find, list, or browse
   available subagents. Also use when the user types /subagents — this triggers the project
   assessment mode that scans the project, recommends agents, and installs them permanently.
@@ -45,10 +45,11 @@ catalog to find specialist agents without loading the entire collection into con
 2. **Present options** — Show the user the top 2–3 matches with their name, category,
    description, and model. Let the user pick which agent to use. Don't auto-select.
 
-3. **Load and spawn** — Once the user picks an agent, read its full definition from the
-   cached file path shown in the search results. Then spawn a subagent using the Agent tool
-   with the agent definition as the system prompt. Use the model specified in the agent's
-   frontmatter (`sonnet`, `opus`, `haiku`) as the `model` parameter.
+3. **Load and spawn**: once the user picks an agent, read its full definition from the
+   cached file path shown in the search results. Then spawn a subagent with the agent
+   definition as the system prompt:
+   - In Claude Code: use the `Agent` tool with the frontmatter model (`opus`, `sonnet`, `haiku`).
+   - In Antigravity: register it with `define_subagent` and run `invoke_subagent` (map `opus` -> `pro`, `sonnet` -> `inherit`, `haiku` -> `flash`).
 
 ## Tips
 
@@ -100,16 +101,19 @@ select which agents to install — they can pick individual agents, all of them,
 For each agent the user selects:
 
 1. Read the full agent definition from the cached file path
-2. Copy it to `.claude/agents/<agent-name>.md` in the project directory
-3. Create the `.claude/agents/` directory if it doesn't exist
+2. Copy it to the project's agent directory:
+   - Antigravity: `.agents/agents/<agent-name>.md` (loaded via `agy --agent <name>` or `invoke_subagent`)
+   - Claude Code: `.claude/agents/<agent-name>.md` (loaded via `claude --agent <name>` or the `Agent` tool)
+   - Dual-harness projects: install to both if both harnesses are used.
 
 ```bash
-mkdir -p .claude/agents
+mkdir -p .agents/agents .claude/agents
+cp <cached-agent-file> .agents/agents/<agent-name>.md
 cp <cached-agent-file> .claude/agents/<agent-name>.md
 ```
 
 After installation, list what was installed and explain that these agents are now
-permanently available in the project via `--agent <name>` or the Agent tool.
+permanently available in the project via `--agent <name>` or subagent invocation.
 
 ### Step 5: Offer to re-run
 

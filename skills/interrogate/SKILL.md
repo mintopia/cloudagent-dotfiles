@@ -35,10 +35,10 @@ Write one clear paragraph. Reviewers challenge whether the work achieves the int
 
 Adversarial signal comes from independent reviewers challenging the diff from different angles. Get that diversity two ways:
 
-1. **Claude reviewer subagents.** Spawn 2-3 independent reviewers via the Agent/Task tool. Label them Reviewer A/B/C. Each is a fresh, read-only subagent (`general-purpose`) at a capable model tier — inherit the parent model tier rather than hardcoding a model ID. They see the same intent, diff, and rubric but reason in isolation, so their blind spots don't line up.
-2. **A genuine second model.** Run one reviewer through the `codex` agent (or the `codex` CLI) so at least one reviewer is a different model family entirely. Give it the same filled prompt. This is the strongest source of diversity — cross-family disagreement catches what within-family reviewers share as blind spots. Skip only if codex is unavailable, and note that in the output.
+1. **Host reviewer subagents.** Spawn 2-3 independent reviewers concurrently (Claude Code: Agent/Task tool with `subagent_type: general-purpose`; Antigravity: `invoke_subagent` with `TypeName: "research"`). Label them Reviewer A/B/C. Each is a fresh, read-only subagent at a capable model tier (inherit the parent model tier rather than hardcoding a model ID). They see the same intent, diff, and rubric but reason in isolation, so their blind spots don't line up.
+2. **A genuine second model.** Run one reviewer through the `codex` agent (or the `codex` CLI) so at least one reviewer is a different model family entirely. Give it the same filled prompt. This is the strongest source of diversity: cross-family disagreement catches what within-family reviewers share as blind spots. Skip only if codex is unavailable, and note that in the output.
 
-Launch the Claude reviewers in a single message so they run concurrently; kick off the codex reviewer alongside them.
+Launch the host reviewers in a single message so they run concurrently; kick off the codex reviewer alongside them.
 
 Do not hardcode model IDs anywhere. If a reviewer can't be spawned (codex unavailable, a tier rejected), drop that reviewer, proceed with the rest, and note the reduced panel in the output rather than blocking the review.
 

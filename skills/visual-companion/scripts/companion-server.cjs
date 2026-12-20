@@ -139,7 +139,7 @@ function companion(mode) {
       const onError = err => {
         if (err.code === 'EADDRINUSE' && retry) tryPort(0, false);
         else {
-          const hint = ['EPERM', 'EACCES', 'EADDRNOTAVAIL'].includes(err.code) ? ". If Claude Code's sandbox is on, rerun the launch with the sandbox disabled" : '';
+          const hint = ['EPERM', 'EACCES', 'EADDRNOTAVAIL'].includes(err.code) ? ". If the agent's sandbox is on, rerun the launch with the sandbox disabled" : '';
           console.log(JSON.stringify({ error: `${mode} server could not listen on ${host}:${port}: ${err.code || err.message}${hint}` }));
           process.exit(1);
         }

@@ -9,23 +9,25 @@ A **triage** turns a findings report into decisions the user owns. Each finding 
 
 ## 1. Resume or start
 
+Use the sibling `visual-companion` skill's scripts (at `../visual-companion/scripts/` relative to this skill's directory, i.e. `~/.agents/skills/visual-companion/scripts/` or `~/.claude/skills/visual-companion/scripts/`):
+
 ```bash
-~/.claude/skills/visual-companion/scripts/start-server.sh --triage --status --project-dir "$PWD"
+<visual-companion-scripts>/start-server.sh --triage --status --project-dir "$PWD"
 ```
 
 If `unfinished` is not null, ask whether to resume it or start fresh; fresh adds `--new` to the launch. Then launch:
 
 ```bash
-~/.claude/skills/visual-companion/scripts/launch-persistent.sh --triage --project-dir "$PWD" --open
+<visual-companion-scripts>/launch-persistent.sh --triage --project-dir "$PWD" --open
 ```
 
 - The launch is synchronous and prints JSON; keep `url`, `session_dir`, `findings_file`, `decisions_file` and `done_file`.
-- Outside Cloud Agent run it with the Bash sandbox disabled (`dangerouslyDisableSandbox: true`); never with `run_in_background`.
+- Outside Cloud Agent run it with the shell sandbox disabled (`dangerouslyDisableSandbox: true` in Claude Code; `BypassSandbox: true` in Antigravity); never in background mode (`run_in_background` or `IsDaemon`).
 - In a Cloud Agent workspace the `url` is a public HTTPS forward; also run `cloudagent open-url "<url>" --title "Triage"`.
 
 ## 2. Write the findings
 
-Write `findings_file` with the file-creation tool. The page shows "Waiting for Claude" until it is valid, and an error line naming the problem if it is not.
+Write `findings_file` with the file-creation tool. The page shows "Waiting for the agent" until it is valid, and an error line naming the problem if it is not.
 
 ```json
 {
@@ -54,7 +56,7 @@ Write `findings_file` with the file-creation tool. The page shows "Waiting for C
 
 Done when every finding in the source report is present exactly once, each with a concrete problem and at least one option, in priority order.
 
-Give the user the full `url` including `?key=`, in one line with the finding count. Then start a background wait (Monitor, until-loop) so the hand-back wakes you:
+Give the user the full `url` including `?key=`, in one line with the finding count. Then start a background wait (Monitor in Claude Code, or `run_command` with `WaitMsBeforeAsync: 500` in Antigravity) so the hand-back wakes you:
 
 ```bash
 until [ -f "<done_file>" ]; do sleep 3; done; cat "<done_file>"
@@ -69,7 +71,7 @@ To fix or add findings, rewrite `findings_file` keeping existing `id`s; the open
 On `done_file` appearing, or the user saying they are finished:
 
 ```bash
-python3 ~/.claude/skills/findings-triage/scripts/collate.py "<session_dir>" > "<session_dir>/triage.md"
+python3 <skill-dir>/scripts/collate.py "<session_dir>" > "<session_dir>/triage.md"
 ```
 
 Report in the terminal: the counts, then every entry under "Notes and non-default choices" (a note that changes the fix is the decision; it overrides the option label), then the undecided findings by id. Done when every finding is accounted for as resolve, allow or undecided, and every note is reflected in what you report.
@@ -78,4 +80,4 @@ Editing after the hand-back deletes `done_file` and reopens the triage; re-arm t
 
 ## 5. Hand off
 
-Offer to turn the Resolve items into tickets with the `to-tickets` skill, passing `<session_dir>/triage.md` as the source; group findings that change the same code into one ticket. After the hand-off completes, or if the user declines, write `<session_dir>/finished.json` (`{"finished_at": "<ISO time>"}`) so the session is no longer offered for resume. Stop the server only if asked: `~/.claude/skills/visual-companion/scripts/stop-companion.sh <session_dir>`.
+Offer to turn the Resolve items into tickets with the `to-tickets` skill, passing `<session_dir>/triage.md` as the source; group findings that change the same code into one ticket. After the hand-off completes, or if the user declines, write `<session_dir>/finished.json` (`{"finished_at": "<ISO time>"}`) so the session is no longer offered for resume. Stop the server only if asked: `<visual-companion-scripts>/stop-companion.sh <session_dir>`.

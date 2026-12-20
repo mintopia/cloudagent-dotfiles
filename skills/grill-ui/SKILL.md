@@ -9,10 +9,10 @@ Presents each Round on a web page served by `visual-companion`'s grill mode. Ter
 
 ## Resume or start
 
-First check for an unfinished Grill session (does not start a server):
+Use the sibling `visual-companion` skill's scripts (at `../visual-companion/scripts/` relative to this skill's directory, i.e. `~/.agents/skills/visual-companion/scripts/` or `~/.claude/skills/visual-companion/scripts/`). First check for an unfinished Grill session (does not start a server):
 
 ```bash
-~/.claude/skills/visual-companion/scripts/start-server.sh --grill --grill-status --project-dir "$PWD"
+<visual-companion-scripts>/start-server.sh --grill --grill-status --project-dir "$PWD"
 ```
 
 If `unfinished` is not null, ask the user whether to resume it (`rounds` and `answered` say how far it got) or start fresh. Fresh means adding `--new` to the launch below. To resume, read every `round-NNN.json`, `answers-NNN.json` and `decisions.md` in that directory to rebuild context, then continue from the open frontier: an unanswered Round is still open (re-wait for its Submission), otherwise post the next Round.
@@ -20,7 +20,7 @@ If `unfinished` is not null, ask the user whether to resume it (`rounds` and `an
 ## Start or reuse the server
 
 ```bash
-~/.claude/skills/visual-companion/scripts/launch-persistent.sh --grill --project-dir "$PWD" --open
+<visual-companion-scripts>/launch-persistent.sh --grill --project-dir "$PWD" --open
 ```
 
 The launch is synchronous and prints JSON. Keep `url`, `session_dir`, `decision_log`, `round_pattern` and `answers_pattern`.
@@ -28,8 +28,8 @@ The launch is synchronous and prints JSON. Keep `url`, `session_dir`, `decision_
 - Re-running reuses the project's port, key, forward and newest unfinished session directory, so an open tab keeps working.
 - Give the user the full `url` including `?key=`. Requests without the key are rejected.
 - In a Cloud Agent workspace the URL is a public HTTPS forward; also run `cloudagent open-url "<url>" --title "Grill"`. Elsewhere it is plain `localhost`.
-- Never launch with `run_in_background`; the script keeps the server alive itself.
-- Outside Cloud Agent, run the launch with the Bash sandbox disabled (`dangerouslyDisableSandbox: true`). The sandbox blocks the listening port and kills the server when the command ends.
+- Never launch in background mode (`run_in_background` or `IsDaemon`); the script keeps the server alive itself.
+- Outside Cloud Agent, run the launch with the shell sandbox disabled (`dangerouslyDisableSandbox: true` in Claude Code; `BypassSandbox: true` in Antigravity). The sandbox blocks the listening port and kills the server when the command ends.
 
 ## Post a Round
 
@@ -61,7 +61,7 @@ The server sends a `cloudagent notify` for each new Round (number and question c
 
 ## Wait for the Submission
 
-Right after posting, start a background wait so you get a turn when the user submits (Monitor with an until-loop, no terminal input needed):
+Right after posting, start a background wait so you get a turn when the user submits (Monitor in Claude Code, or `run_command` with `WaitMsBeforeAsync: 500` in Antigravity, no terminal input needed):
 
 ```bash
 until [ -f "<session_dir>/answers-NNN.json" ]; do sleep 2; done; cat "<session_dir>/answers-NNN.json"
@@ -71,11 +71,11 @@ until [ -f "<session_dir>/answers-NNN.json" ]; do sleep 2; done; cat "<session_d
 
 ### Answering in the terminal
 
-If the user answers the open Round in the terminal instead, map their reply to every question of that Round and write `answers-NNN.json` yourself (file-creation tool, only if it does not exist), in the shape below with `"source": "terminal"` and a `submitted_at` timestamp. The page then shows the Round as answered in the terminal and the status moves to "Answered. Claude is working". Use `text` for free-form replies, `accept` for "go with your recommendations", and `skip` for anything not addressed.
+If the user answers the open Round in the terminal instead, map their reply to every question of that Round and write `answers-NNN.json` yourself (file-creation tool, only if it does not exist), in the shape below with `"source": "terminal"` and a `submitted_at` timestamp. The page then shows the Round as answered in the terminal and the status moves to "Answered. Agent is working". Use `text` for free-form replies, `accept` for "go with your recommendations", and `skip` for anything not addressed.
 
 On the page, **Accept all recommendations** fills every untouched question that has a `recommendation`, so give each question one where you can. Submit stays disabled until every question is answered or skipped. A sidebar that stays in view while scrolling (a sticky strip on phones) shows progress, links to each question, Accept all and Submit, the decision log and the docs changed. Earlier Rounds appear collapsed above the current one.
 
-The page shows the status live (waiting for you, Claude working, waiting in the terminal) by polling `/state` every 2 seconds, and shows "Connection lost. Retrying…" if the server is unreachable.
+The page shows the status live (waiting for you, agent working, waiting in the terminal) by polling `/state` every 2 seconds, and shows "Connection lost. Retrying…" if the server is unreachable.
 
 ## Read the Submission
 
@@ -147,4 +147,4 @@ The page shows a card per ticket (title, blocked-by, what it delivers), a Mermai
 
 ## Finish
 
-When the frontier is empty, write `finished.json` after any hand-off completes (e.g. `{"finished_at": "<ISO time>"}`) into `session_dir` so the session is no longer offered for resume, say so in the terminal and summarise the decisions. Stop the server only if asked: `~/.claude/skills/visual-companion/scripts/stop-companion.sh <session_dir>`. The forward stays so the URL is stable.
+When the frontier is empty, write `finished.json` after any hand-off completes (e.g. `{"finished_at": "<ISO time>"}`) into `session_dir` so the session is no longer offered for resume, say so in the terminal and summarise the decisions. Stop the server only if asked: `<visual-companion-scripts>/stop-companion.sh <session_dir>`. The forward stays so the URL is stable.

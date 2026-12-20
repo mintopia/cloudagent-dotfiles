@@ -54,6 +54,29 @@ OUT="$(printf '{}' | env -i PATH="$CABIN" CLOUDAGENT_API_URL= bash "$CASKILL" 2>
 ok "cloudagent outside workspace is silent" '[ -z "$OUT" ]'
 rm -rf "$CABIN"
 
+AGY_FILTER="$HOOKS/agy-hooks.jq"
+agy_wire() { jq --arg session_start_cmd "HH agy-session" -f "$AGY_FILTER"; }
+
+OUT="$(printf '{}' | agy_wire 2>/dev/null || true)"
+ok "agy-hooks adds cloudagent-skill SessionStart" 'printf "%s" "$OUT" | jq -e ".[\"cloudagent-skill\"].SessionStart[0] == {type: \"command\", command: \"HH agy-session\"}" >/dev/null'
+
+OUT="$(printf '{}' | agy_wire 2>/dev/null | agy_wire 2>/dev/null || true)"
+ok "agy-hooks idempotent: single SessionStart entry" 'test "$(printf "%s" "$OUT" | jq ".[\"cloudagent-skill\"].SessionStart | length")" -eq 1'
+
+AGY_EXISTING='{"lint-checker":{"PostToolUse":[{"matcher":"run_command","hooks":[{"type":"command","command":"lint.sh"}]}]}}'
+OUT="$(printf '%s' "$AGY_EXISTING" | agy_wire 2>/dev/null || true)"
+ok "agy-hooks preserves existing named hooks" 'printf "%s" "$OUT" | jq -e ".[\"lint-checker\"].PostToolUse[0].matcher == \"run_command\" and .[\"cloudagent-skill\"].SessionStart[0].command == \"HH agy-session\"" >/dev/null'
+
+OUT="$(printf '{}' | env CLOUDAGENT_API_URL=https://example bash "$CASKILL" --format antigravity 2>/dev/null || true)"
+ok "agy format emits strict injectSteps schema" 'printf "%s" "$OUT" | jq -e "(keys == [\"injectSteps\"]) and (.injectSteps | length == 1) and (.injectSteps[0] | keys == [\"systemMessage\"]) and (.injectSteps[0].systemMessage | keys == [\"systemMessage\"])" >/dev/null'
+ok "agy format names the cloudagent skill" 'printf "%s" "$OUT" | jq -re ".injectSteps[0].systemMessage.systemMessage" | grep -q "cloudagent"'
+
+OUT="$(printf '{"conversationId":"c1","hookEventName":"SessionStart"}' | env CLOUDAGENT_API_URL=https://example bash "$CASKILL" 2>/dev/null || true)"
+ok "auto-detects Antigravity stdin payload" 'printf "%s" "$OUT" | jq -e "keys == [\"injectSteps\"]" >/dev/null'
+
+OUT="$(printf '{}' | env CLOUDAGENT_API_URL=https://example CLOUDAGENT_SKILL_HOOK_DISABLE=1 bash "$CASKILL" --format antigravity 2>/dev/null || true)"
+ok "agy format respects kill switch" '[ -z "$OUT" ]'
+
 # === SUMMARY (keep last) ===
 echo "Passed: $PASS  Failed: $FAIL"
 [ "$FAIL" -eq 0 ]

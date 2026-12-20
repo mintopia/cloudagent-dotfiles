@@ -22,19 +22,23 @@ Skip when the conversation is trivial, off-topic, or already covered by an exist
 
 ### 1. Locate the active transcript
 
-The parent finds its own transcript file before fanning out. Locate the current session's transcript directory (Claude Code keeps per-project transcripts under `~/.claude/projects/<project>/`); use that path. Do not glob across other projects' transcript directories. That crosses workspace boundaries and reads private chats from unrelated projects.
+The parent finds its own transcript file before fanning out:
+
+- **Antigravity**: `<appDataDir>/brain/<conversation-id>/.system_generated/logs/transcript.jsonl` (e.g. `~/.gemini/antigravity-cli/brain/<conversation-id>/.system_generated/logs/transcript.jsonl`; `antigravity/` for the App, `antigravity-ide/` for the IDE).
+- **Claude Code**: per-project transcript directory under `~/.claude/projects/<project>/`.
+
+Use only the current session's path. Do not glob across other projects' transcript directories; that crosses workspace boundaries and reads private chats from unrelated projects.
 
 ```bash
+# Claude Code candidates:
 ls -t <transcripts-dir>/*.jsonl <transcripts-dir>/*/*.jsonl <transcripts-dir>/*/subagents/*.jsonl 2>/dev/null | head -10
 ```
 
-Three transcript layouts: legacy flat (`<id>.jsonl`), current nested (`<id>/<id>.jsonl`), and subagent (`<parent>/subagents/<child>.jsonl`).
-
-For each candidate, read the first JSONL line and check that `message.content[0].text` contains the conversation's opening user prompt. Take the matching path. If no path resolves, write a tight digest of the session and pass that instead.
+Claude Code has three transcript layouts: legacy flat (`<id>.jsonl`), current nested (`<id>/<id>.jsonl`), and subagent (`<parent>/subagents/<child>.jsonl`). For each candidate, read the first JSONL line and check that `message.content[0].text` contains the conversation's opening user prompt. Take the matching path. If no path resolves, write a tight digest of the session and pass that instead.
 
 ### 2. Spawn three reviewers in parallel
 
-One message, three parallel review subagents via the Agent/Task tool, `subagent_type: general-purpose`. Give them full tool access, not read-only: reviewers need MCP access for context lookups (tickets, chat threads, observability traces referenced in the transcript), and read-only strips MCPs. The prompt forbids file writes; the parent applies edits.
+One message, three parallel review subagents (in Claude Code: Agent/Task tool with `subagent_type: general-purpose`; in Antigravity: `invoke_subagent` with `TypeName: "self"`). Give them full tool access, not read-only: reviewers need MCP access for context lookups (tickets, chat threads, observability traces referenced in the transcript), and read-only strips MCPs. The prompt forbids file writes; the parent applies edits.
 
 | Lens | Reviewer model | Prompt template |
 |---|---|---|
@@ -46,7 +50,7 @@ Pass each template verbatim, substituting the transcript path or digest where ma
 
 ### 3. Synthesize
 
-One subagent via the Agent/Task tool, `subagent_type: general-purpose`, with full tool access (not read-only — the synthesizer's quality check includes spot-verifying citations, which can require MCP access). Use `references/synthesizer.md` verbatim, with each reviewer's full output inlined where marked. The synthesizer returns a structured Accepted / Rejected / Backlog list.
+One subagent (Agent/Task `general-purpose` in Claude Code; `invoke_subagent` `TypeName: "self"` in Antigravity) with full tool access (not read-only: the synthesizer's quality check includes spot-verifying citations, which can require MCP access). Use `references/synthesizer.md` verbatim, with each reviewer's full output inlined where marked. The synthesizer returns a structured Accepted / Rejected / Backlog list.
 
 ### 4. Structural enforcement check
 

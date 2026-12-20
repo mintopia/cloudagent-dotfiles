@@ -123,7 +123,7 @@ function applyRevision(db) {
   const at = now();
   for (const r of rev.replies) {
     const c = db.comments.find(x => x.id === r.id);
-    c.thread.push({ from: 'claude', kind: r.kind, text: r.text, at });
+    c.thread.push({ from: 'agent', kind: r.kind, text: r.text, at });
     c.state = 'replied';
   }
   db.applied.push(n);
@@ -199,7 +199,7 @@ const MUTATIONS = {
     return [200, { comment: c }];
   },
   send(b, db, mockups) {
-    if (inFlight(db)) return [409, { error: 'a batch is already with Claude' }];
+    if (inFlight(db)) return [409, { error: 'a batch is already with the agent' }];
     const open = db.comments.filter(c => c.state === 'open');
     if (!open.length) return [409, { error: 'no open comments to send' }];
     if (!mockups) return [409, { error: 'no valid mockups loaded' }];
@@ -246,7 +246,7 @@ function handleFinish(req, res) {
   readJsonBody(req, res, MAX_BODY, () => {
     if (fs.existsSync(FINISHED_FILE)) return sendJson(res, 409, { error: 'the review is finished' });
     const { db } = current();
-    if (inFlight(db)) return sendJson(res, 409, { error: 'a batch is still with Claude' });
+    if (inFlight(db)) return sendJson(res, 409, { error: 'a batch is still with the agent' });
     const count = st => db.comments.filter(c => c.state === st).length;
     const record = { finished_at: now(), total: db.comments.length, resolved: count('resolved'), unresolved: db.comments.filter(c => c.state !== 'resolved').map(c => c.id) };
     try { writeJsonAtomic(FINISHED_FILE, record); } catch (e) { return sendJson(res, 500, { error: 'could not save' }); }

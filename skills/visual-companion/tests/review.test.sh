@@ -80,17 +80,17 @@ ok "unsent comment can be deleted"       '[ "$(post comment "{\"mockup\":\"list\
 ok "ids are never reused after delete"   '[ "$(postj comment "{\"mockup\":\"list\",\"loc\":\"$LOC\",\"width\":768,\"pin\":null,\"text\":\"again\"}" | jq -r .comment.id)" = c4 ] && [ "$(post delete "{\"id\":\"c4\"}")" = 200 ]'
 
 ok "send writes the first batch"         '[ "$(post send "{}")" = 200 ] && jq -e ".batch==1 and (.comments|length)==2 and .comments[0].source==\"docs/mockups/keys/list.html\" and .comments[0].mockup_label==\"List\" and .comments[0].pin.selector==\"main > button#add\"" "$SDIR/batch-001.json" >/dev/null'
-ok "sent comments are with Claude"       '[ "$(state | jq -r "[.status, .batch.number, (.comments|map(.state)|join(\",\"))] | join(\" \")")" = "agent-working 1 sent,sent" ]'
+ok "sent comments are with the agent"      '[ "$(state | jq -r "[.status, .batch.number, (.comments|map(.state)|join(\",\"))] | join(\" \")")" = "agent-working 1 sent,sent" ]'
 ok "a second send waits for the revision" '[ "$(post send "{}")" = 409 ]'
 ok "sent comments cannot be edited or deleted" '[ "$(post edit "{\"id\":\"c1\",\"text\":\"x\"}")" = 409 ] && [ "$(post delete "{\"id\":\"c1\"}")" = 409 ]'
-ok "new comments queue while Claude works" '[ "$(post comment "{\"mockup\":\"list\",\"loc\":\"$LOC\",\"width\":1440,\"pin\":null,\"text\":\"Icon button\"}")" = 200 ] && [ "$(state | jq -r ".comments[2] | .id + .state")" = c5open ]'
+ok "new comments queue while agent works" '[ "$(post comment "{\"mockup\":\"list\",\"loc\":\"$LOC\",\"width\":1440,\"pin\":null,\"text\":\"Icon button\"}")" = 200 ] && [ "$(state | jq -r ".comments[2] | .id + .state")" = c5open ]'
 
 echo '{"batch":1,"replies":[{"id":"c1","kind":"changed","text":"Cut padding"}]}' > "$SDIR/revision-001.json"
 ok "a revision missing a reply is reported" 'state | jq -e "(.revision_error|test(\"c2\")) and .revision==0 and .batch.number==1" >/dev/null'
 echo '{"batch":1,"replies":[{"id":"c1","kind":"changed","text":"Cut padding"},{"id":"c2","kind":"maybe","text":"?"}]}' > "$SDIR/revision-001.json"
 ok "an unknown reply kind is reported"   'state | jq -e ".revision_error|test(\"kind\")" >/dev/null'
 echo '{"batch":1,"replies":[{"id":"c1","kind":"changed","text":"Cut padding"},{"id":"c2","kind":"question","text":"Which breakpoint?"}]}' > "$SDIR/revision-001.json"
-ok "a valid revision is applied"         'state | jq -e ".revision==1 and .batch==null and .revision_error==null and .status==\"open\" and .comments[0].state==\"replied\" and .comments[0].thread[1].from==\"claude\" and .comments[0].thread[1].kind==\"changed\" and .comments[1].thread[1].text==\"Which breakpoint?\"" >/dev/null'
+ok "a valid revision is applied"         'state | jq -e ".revision==1 and .batch==null and .revision_error==null and .status==\"open\" and .comments[0].state==\"replied\" and .comments[0].thread[1].from==\"agent\" and .comments[0].thread[1].kind==\"changed\" and .comments[1].thread[1].text==\"Which breakpoint?\"" >/dev/null'
 ok "applying is idempotent"              '[ "$(state | jq ".comments[0].thread|length")" = 2 ]'
 ok "resolve only applies to replies"     '[ "$(post respond "{\"id\":\"c5\",\"action\":\"resolve\"}")" = 409 ]'
 ok "resolve closes a replied comment"    '[ "$(post respond "{\"id\":\"c1\",\"action\":\"resolve\"}")" = 200 ] && [ "$(state | jq -r ".comments[0].state")" = resolved ]'
@@ -101,7 +101,7 @@ ok "second batch carries reopened and new" '[ "$(post send "{}")" = 200 ] && [ "
 echo '{"batch":2,"replies":[{"id":"c2","kind":"changed","text":"Stacked under 768"},{"id":"c5","kind":"declined","text":"Text is clearer here"}]}' > "$SDIR/revision-002.json"
 ok "second revision applies"             '[ "$(state | jq -r "[.revision, (.comments|map(.state)|join(\",\"))] | join(\" \")")" = "2 resolved,replied,replied" ]'
 ok "nothing open means nothing to send"  '[ "$(post send "{}")" = 409 ]'
-ok "finish waits for a batch with Claude" '[ "$(post comment "{\"mockup\":\"list\",\"loc\":\"$LOC\",\"width\":1440,\"pin\":null,\"text\":\"Spacing\"}")" = 200 ] && [ "$(post send "{}")" = 200 ] && [ "$(post finish "{}")" = 409 ] && [ ! -f "$SDIR/finished.json" ]'
+ok "finish waits for a batch with agent" '[ "$(post comment "{\"mockup\":\"list\",\"loc\":\"$LOC\",\"width\":1440,\"pin\":null,\"text\":\"Spacing\"}")" = 200 ] && [ "$(post send "{}")" = 200 ] && [ "$(post finish "{}")" = 409 ] && [ ! -f "$SDIR/finished.json" ]'
 echo '{"batch":3,"replies":[{"id":"c6","kind":"changed","text":"Done"}]}' > "$SDIR/revision-003.json"
 
 ok "status names the unfinished review"  '[ "$(bash "$SCRIPTS/start-server.sh" --project-dir "$P" --review --status | jq -r .unfinished)" = "$SDIR" ]'

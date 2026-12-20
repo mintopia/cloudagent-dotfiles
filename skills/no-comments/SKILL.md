@@ -21,10 +21,11 @@ branch (default `main`), including the working tree.
 
 ## Steps
 
-1. **Spawn the reviewer.** Launch one `general-purpose` subagent via the
-   Agent/Task tool. Its entire prompt is the persona in
+1. **Spawn the reviewer.** Launch one subagent with full tools (Claude Code:
+   Agent/Task tool with `subagent_type: general-purpose`; Antigravity:
+   `invoke_subagent` with `TypeName: "self"`). Its entire prompt is the persona in
    `references/comment-sicko.md` plus the scope (the files or diff). Inherit the
-   parent model tier; do not hardcode a model ID. Do not restate its rules — the
+   parent model tier; do not hardcode a model ID. Do not restate its rules: the
    persona file is authoritative.
 
 2. **Judge its report.** Inspect the report and diff. Reject: application-code

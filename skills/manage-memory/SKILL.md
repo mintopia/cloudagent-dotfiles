@@ -1,6 +1,6 @@
 ---
 name: manage-memory
-description: Browse, edit, and delete this project's Claude memories in a browser, then persist the changes.
+description: Browse, edit, and delete this project's auto-memory files in a browser, then persist the changes.
 disable-model-invocation: true
 ---
 
@@ -13,9 +13,10 @@ persisting on save. You do not write the HTML.
 
 ## The memory directory
 
-Use the memory directory from your auto-memory system — the path named in your
-system prompt under "auto memory". Do not hardcode it here; it is project-specific.
-Call it `$MEMORY_DIR` below. If it is missing or holds no `*.md` files besides
+Use the memory directory from your auto-memory system (the path named in your
+system prompt under "auto memory", e.g. in Claude Code). Do not hardcode it here;
+it is project-specific. Call it `$MEMORY_DIR` below. If the current harness has no
+project auto-memory directory, or it is missing / holds no `*.md` files besides
 `MEMORY.md`, tell the user there are no memories to manage and stop.
 
 ## Steps

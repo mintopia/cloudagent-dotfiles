@@ -1,6 +1,7 @@
 ---
 name: forgejo
-description: Use for any work against a Forgejo forge (a remote on git.mintopia.net, or any host serving /api/v1): issues, pull requests, labels, milestones, CI runs and logs, pushes, the package registry. Also use before applying a ticket plan or watching CI after a push.
+description: >-
+  Use for any work against a Forgejo forge (a remote on git.mintopia.net, or any host serving /api/v1): issues, pull requests, labels, milestones, CI runs and logs, pushes, the package registry. Also use before applying a ticket plan or watching CI after a push.
 ---
 
 # Forgejo

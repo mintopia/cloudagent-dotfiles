@@ -115,9 +115,8 @@ Aim for a complete **coverage map**, not a minimal one. A null result from an is
 
 Launch all matching investigators in a single message so they run concurrently. One investigator per category lets each specialize in one tool's query vocabulary and result shape. Don't ask one agent to cover multiple MCPs.
 
-Subagent config (each): spawn a Claude subagent via the Agent/Task tools.
-- `subagent_type`: `general-purpose`
-- Model: a fast tier is fine. Investigators run in parallel and each does focused retrieval, not deep synthesis.
+Subagent config (each): spawn a subagent with full tool access (Claude Code: Agent/Task with `subagent_type: general-purpose`; Antigravity: `invoke_subagent` with `TypeName: "self"`).
+- Model: a fast tier is fine (`haiku`/`sonnet` in Claude Code; `flash` in Antigravity). Investigators run in parallel and each does focused retrieval, not deep synthesis.
 - Give each subagent full tool access. **Do not restrict it to a read-only tool set.** That strips MCP access, which disables MCP-backed investigators entirely. The source control investigator would be safe read-only, but keep the posture uniform. Investigators still shouldn't write anything. That's a posture, not a sandbox.
 
 Each investigator gets:
@@ -160,10 +159,9 @@ If your scope assessment suggests a single-commit trivial target where the PR de
 
 ## Step 4. Synthesize
 
-Spawn one synthesizer subagent via the Agent/Task tools:
+Spawn one synthesizer subagent with full tool access (Claude Code: Agent/Task `general-purpose`; Antigravity: `invoke_subagent` `TypeName: "self"`):
 
-- `subagent_type`: `general-purpose`
-- Model: a capable model. Synthesis is the quality-critical step. For a genuine second-model pass — an independent cross-check from a different model family than the investigators — run the synthesis through the codex agent/CLI.
+- Model: a capable model (`inherit`/`pro`). Synthesis is the quality-critical step. For a genuine second-model pass (an independent cross-check from a different model family than the investigators), run the synthesis through the codex agent/CLI.
 - Give it full tool access. The synthesizer's quality check spot-verifies citations, which can require MCP access; a read-only tool set strips MCPs and defeats that.
 
 The synthesizer gets:

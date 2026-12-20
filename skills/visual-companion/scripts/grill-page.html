@@ -186,13 +186,13 @@ const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '
 const md = s => window.marked ? window.marked.parse(String(s || '')) : '<pre>' + esc(s) + '</pre>';
 const $ = id => document.getElementById(id);
 const dark = matchMedia('(prefers-color-scheme: dark)'), narrow = matchMedia('(max-width: 860px)');
-const LABEL = { 'waiting-for-agent': 'Claude is preparing the first Round…', 'agent-working': 'Answered. Claude is working…', 'round-ready': 'Waiting for you: Round ready', finished: 'Session finished' };
+const LABEL = { 'waiting-for-agent': 'Agent is preparing the first Round…', 'agent-working': 'Answered. Agent is working…', 'round-ready': 'Waiting for you: Round ready', finished: 'Session finished' };
 const CHIP = { open: 'Open', answered: 'Answered', accepted: 'Accepted', skipped: 'Skipped' };
 const END = [['to-spec', 'To spec', 'Write a spec from these decisions. You run /to-spec in the terminal.', true],
   ['to-tickets', 'To tickets', 'Break the work into issues. You run /to-tickets in the terminal.'],
   ['keep-grilling', 'Keep grilling', 'Something is still open'], ['end', 'End session', 'Stop here, nothing published']];
-const HAND = { 'to-spec': ['/to-spec', 'Claude can’t start this skill itself. Run it in the terminal; it picks up the decisions from this session, and this page shows the spec link once it is published.'],
-  'to-tickets': ['/to-tickets', 'Claude can’t start this skill itself. Run it in the terminal; the proposed breakdown comes back to this page as a Tickets Round for you to review.'] };
+const HAND = { 'to-spec': ['/to-spec', 'The agent can’t start this skill itself. Run it in the terminal; it picks up the decisions from this session, and this page shows the spec link once it is published.'],
+  'to-tickets': ['/to-tickets', 'The agent can’t start this skill itself. Run it in the terminal; the proposed breakdown comes back to this page as a Tickets Round for you to review.'] };
 const T_ACTIONS = { approve: 'Approve', merge: 'Merge', split: 'Split', note: 'Note' };
 const GRAN = { right: 'About right', 'too-coarse': 'Too coarse', 'too-fine': 'Too fine' };
 
@@ -511,7 +511,7 @@ function renderLog(decisions) {
 
 if (new URLSearchParams(location.search).has("key")) history.replaceState(null, "", location.pathname + location.hash);
 function httpError(r) {
-  const msg = r.status === 403 ? "Session key rejected. Reopen the full URL including ?key=." : r.status === 502 ? "The server has stopped. Relaunch it from Claude." : "Server error " + r.status + ".";
+  const msg = r.status === 403 ? "Session key rejected. Reopen the full URL including ?key=." : r.status === 502 ? "The server has stopped. Relaunch it from the agent." : "Server error " + r.status + ".";
   return Object.assign(new Error(msg), {served: true});
 }
 const lostOr = e => e && e.served ? e.message : "Connection lost. Retrying…";

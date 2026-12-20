@@ -1,6 +1,6 @@
 # Mintopia's Cloud Agent Dotfiles
 
-Dotfiles for [Cloud Agent](https://cloudagent.mintopia.net) environments and this Mac. Automates the setup of plugins, skills, MCP servers, statusline, settings, and agent instructions for a new workspace.
+Dotfiles for [Cloud Agent](https://cloudagent.mintopia.net) environments and this Mac, supporting both **Claude Code** and **Antigravity**. Automates the setup of plugins, skills, MCP servers, hooks, statusline, settings, and agent instructions for a new workspace.
 
 This is the single source for shared skills, setup and the shared rules. The Home Repo (`mintopia/home`, at `~/Projects/personal`) keeps only the index of child repos and checks this repo out at `~/Projects/personal/cloudagent-dotfiles` (ADR 0024).
 
@@ -9,10 +9,19 @@ This is the single source for shared skills, setup and the shared rules. The Hom
 ```bash
 git clone https://github.com/mintopia/cloudagent-dotfiles.git ~/dotfiles
 cd ~/dotfiles
-./install.sh
+./install.sh                  # auto-detects Claude Code and/or Antigravity
+./install.sh --target all     # explicitly configure both harnesses
+./install.sh --target antigravity
+./install.sh --target claude
 ```
 
-The script is idempotent — safe to run multiple times. Restart Claude Code after running for all changes to take effect.
+The script is idempotent and safe to run multiple times. Restart Claude Code and/or Antigravity after running for all changes to take effect.
+
+Under the default `--target auto`, each harness is configured when its CLI (`claude` / `agy`) or config directory (`~/.claude` / `~/.gemini`) is present (both if neither is detected yet):
+
+- **Shared**: local skills (`~/.claude/skills/` and `~/.agents/skills/`), third-party `npx skills` (`--agent claude-code` and/or `--agent antigravity`), `jcodemunch-mcp`, `@openai/codex`, Forgejo CLI (`fj`), shared rules in `AGENTS.md` (`~/.claude/AGENTS.md` and `~/.gemini/config/AGENTS.md`), and the Cloud Agent `SessionStart` hook (`~/.claude/settings.json` and `~/.gemini/config/hooks.json`).
+- **Claude Code only**: plugins (`context-mode`, `frontend-design`), mods (`cache-tax`), statusline, `settings.json`, `keybindings.json`, and the native "I Have ADHD" output style (`~/.claude/output-styles/`).
+- **Antigravity**: local and upstream skills in `~/.agents/skills/`, `jcodemunch` in `~/.gemini/config/mcp_config.json`, shared rules in `~/.gemini/config/AGENTS.md`, and (on Cloud Agent) `cloudagent-skill` in `~/.gemini/config/hooks.json`.
 
 The **cloudagent skill** and the **cloudagent-skill hook** are installed only
 when a Cloud Agent workspace is detected (the `cloudagent` CLI on `PATH` or the
@@ -65,12 +74,12 @@ plugin + marketplace (impeccable is now installed as a skill instead).
 
 - **adr** — Architecture Decision Record enforcement and creation. Hard-blocks on conflicting ADRs, sequential numbering, `/adr` command for interactive creation.
 - **cloudagent** — Complete `cloudagent` CLI reference and workspace conventions. Covers file/URL presentation (`open-file`, `open-url`), HTTP forwards for web servers (including the `wss://` and `0.0.0.0` binding requirements), and notifications.
-- **codex-review** — Standalone adversarial plan-review loop. Claude drafts a plan into `PLAN.md`, OpenAI Codex critiques it read-only across rounds (`VERDICT:APPROVED`/`REVISE`) until it converges or hits a round cap. `/codex-review` for when you already have a plan and just want the cross-model stress-test.
-- **comment-check** — Read-only comment-discipline gate (`/comment-check`). The check-only sibling of `no-comments`: dispatches a hostile `general-purpose` critic (persona in `references/comment-critic.md`) over a scope, then reports its `COMMENT-CHECK: PASS`/`FAIL` verdict verbatim. Flags narration, workaround sermons, commented-out corpses, and unsafe lint/TS suppressions; never edits code, so it works as a critic quality gate.
-- **consolidate-tests** — Verification-gated test consolidation (`/consolidate-tests`). Condenses a sprawling TDD-grown suite — hundreds of tiny single-assertion tests — into fewer, faster tests (parameterize, lift setup, merge near-duplicate files, share fixtures) while a baseline→consolidate→prove loop guarantees coverage and behavioral guarantees are unchanged (coverage-diff per file + deliberate source break, escalating to mutation score for high-stakes suites). `techniques.md` holds the before/after pattern catalog.
-- **deep-analysis** — Explicitly-invoked depth harness (`/deep-analysis`) that runs a diverge → refute → converge loop with fresh-context adversarial sub-agents, killing weak directions on majority-refute with Claude as final arbiter. For high-stakes design, architecture, and tradeoff calls where getting it right beats getting it fast.
-- **findings-triage** — Turns any findings report (audit, code review, security or UX review) into user-owned decisions. Claude writes `findings.json`; a local key-protected page (served by `visual-companion --triage`) shows each finding with Resolve (and which fix) or Allow, plus notes, saving to `decisions.json` as you go; **Send to Claude** hands back, and `scripts/collate.py` turns the decisions into Markdown for `/to-tickets`. Local server, not a claude.ai Artifact. See [ADR 0022](docs/decisions/0022-add-findings-triage-on-visual-companion.md).
-- **mockup-review** — Review loop for HTML mockups or pages of a running site. A local key-protected page (served by `visual-companion --review`) shows each Mockup in an iframe at 1440/768/375; the user pins Comments to elements and sends them as a Batch; Claude edits the sources and replies per Comment (Changed, Question, Declined); the user marks each Resolved or Reopens it, and repeats. Running sites are proxied so Pins work and frame-blocking headers do not apply. See [ADR 0025](docs/decisions/0025-add-mockup-review-on-visual-companion.md).
+- **codex-review**: Standalone adversarial plan-review loop. The host agent drafts a plan into `PLAN.md`, OpenAI Codex critiques it read-only across rounds (`VERDICT:APPROVED`/`REVISE`) until it converges or hits a round cap. `/codex-review` for when you already have a plan and just want the cross-model stress-test.
+- **comment-check**: Read-only comment-discipline gate (`/comment-check`). The check-only sibling of `no-comments`: dispatches a hostile critic (persona in `references/comment-critic.md`) over a scope, then reports its `COMMENT-CHECK: PASS`/`FAIL` verdict verbatim. Flags narration, workaround sermons, commented-out corpses, and unsafe lint/TS suppressions; never edits code, so it works as a critic quality gate.
+- **consolidate-tests**: Verification-gated test consolidation (`/consolidate-tests`). Condenses a sprawling TDD-grown suite into fewer, faster tests (parameterise, lift setup, merge near-duplicate files, share fixtures) while a baseline→consolidate→prove loop guarantees coverage and behavioural guarantees are unchanged (coverage-diff per file + deliberate source break, escalating to mutation score for high-stakes suites). `techniques.md` holds the before/after pattern catalog.
+- **deep-analysis**: Explicitly-invoked depth harness (`/deep-analysis`) that runs a diverge → refute → converge loop with fresh-context adversarial subagents, killing weak directions on majority-refute with the parent agent as final arbiter. For high-stakes design, architecture, and tradeoff calls where getting it right beats getting it fast.
+- **findings-triage**: Turns any findings report (audit, code review, security or UX review) into user-owned decisions. The agent writes `findings.json`; a local key-protected page (served by `visual-companion --triage`) shows each finding with Resolve (and which fix) or Allow, plus notes, saving to `decisions.json` as you go; **Send to agent** hands back, and `scripts/collate.py` turns the decisions into Markdown for `/to-tickets`. Local server, not a claude.ai Artifact. See [ADR 0022](docs/decisions/0022-add-findings-triage-on-visual-companion.md).
+- **mockup-review**: Review loop for HTML mockups or pages of a running site. A local key-protected page (served by `visual-companion --review`) shows each Mockup in an iframe at 1440/768/375; the user pins Comments to elements and sends them as a Batch; the agent edits the sources and replies per Comment (Changed, Question, Declined); the user marks each Resolved or Reopens it, and repeats. Running sites are proxied so Pins work and frame-blocking headers do not apply. See [ADR 0025](docs/decisions/0025-add-mockup-review-on-visual-companion.md).
 - **grill-me-codex** (+ family) — Two-act plan hardening (`/grill-me-codex`). Act 1 interviews you one question at a time until intent is locked (the `grill-with-docs-codex` variant additionally challenges your plan against `CONTEXT.md`/ADRs and updates them inline); Act 2 hands the plan to Codex for adversarial cross-model review, converging via `VERDICT:APPROVED`/`REVISE`. Installs `grill-me-codex`, `grill-with-docs-codex`, and `codex-plan-review` (which intentionally coexists with the custom `codex-review` skill above) via `npx skills add tsmura/grill-me-codex` from [tsmura's grill-me-codex](https://github.com/tsmura/grill-me-codex) (MIT); `codex-build` is skipped automatically (broken upstream `SKILL.md` YAML).
 - **impeccable** — Frontend design/critique skill (`/impeccable`) covering UX review, visual hierarchy, accessibility, theming, and reusable design systems. Moved from a plugin to a skill in v2 (it is a single self-contained skill with no MCP/hooks), installed via `npx skills add pbakaus/impeccable` from [pbakaus/impeccable](https://github.com/pbakaus/impeccable).
 - **mattpocock/skills** — All of [Matt Pocock's skills](https://github.com/mattpocock/skills) (MIT), installed via `npx skills add mattpocock/skills --skill '*' -g -y --copy`.
@@ -78,7 +87,7 @@ plugin + marketplace (impeccable is now installed as a skill instead).
 - **ponytail** (+ family) — Lazy-senior-dev mode (`/ponytail`): the smallest change that fully solves the task, with `lite`/`full`/`ultra` intensity levels. The full family is installed: `ponytail-review` (quality review of a change — logic, safety, load, test coverage, speed, and whether every line is needed), `ponytail-audit` (the same quality audit across the whole repo), `ponytail-debt` (harvest `shortcut:` and older `ponytail:` comments into a debt ledger), `ponytail-gain` (impact scoreboard), and `ponytail-help` (reference card). Installed via `npx skills add` from [DietrichGebert's ponytail](https://github.com/DietrichGebert/ponytail) (MIT).
 - **show-me** — User-invoked (`/show-me`) visual explainer for the current topic: picks the smallest view that makes the point — pseudocode, call tree, component tree, shallow file tree, Mermaid diagram, diff, or a focused HTML artifact — with minimal prose. Installed via `npx skills add humanlayer/skills --skill show-me` from [humanlayer/skills](https://github.com/humanlayer/skills) (MIT); the rest of that repo is not installed. See [ADR 0019](docs/decisions/0019-add-show-me-skill.md).
 - **roast** — Pressure-tests an idea before you build it (`/roast`). Convenes a 5-persona adversarial council (Contrarian, Expansionist, Logician, Researcher, Buyer) in parallel to attack and defend the idea from every angle, then a Judge synthesizes one `GO`/`RESHAPE`/`KILL` verdict with the cheapest test to de-risk it.
-- **subagent-finder** — Searches the [awesome-claude-code-subagents](https://github.com/VoltAgent/awesome-claude-code-subagents) catalog (150+ agents) to find specialist subagents without loading them all into context. Includes `/subagents` command to scan a project's tech stack, recommend matching agents, and install them to `.claude/agents/`.
+- **subagent-finder**: Searches the [awesome-claude-code-subagents](https://github.com/VoltAgent/awesome-claude-code-subagents) catalog (150+ agents) to find specialist subagents without loading them all into context. Includes `/subagents` command to scan a project's tech stack, recommend matching agents, and install them to `.agents/agents/` and/or `.claude/agents/`.
 - **ui-design** — User-invoked (`/ui-design`) UI/UX rulebook with concrete values: a 7-step build-and-verify process (classify surface → inventory content → tokens → layout → states → motion → Playwright verification incl. axe, keyboard, 320px/200% zoom) plus always-loaded rules for hierarchy, spacing, type, the WCAG 2.2 accessibility baseline, and loading/empty/error/destructive states. Branch files are disclosed by need: `PRODUCT-UI.md`, `MARKETING.md`, `COLOR.md`, `MOTION.md`, `FORMS.md`, `WIDGETS.md`, `RESPONSIVE.md`, `I18N.md`, `REVIEW.md`. Distilled from Kole Jain / uxpeak design videos and a deep-research pass over WCAG 2.2, APG, NN/g, Baymard and GOV.UK. User-invoked so it never competes with `impeccable` for triggers. See [ADR 0017](docs/decisions/0017-add-ui-design-skill.md).
 - **visual-companion** — Browser-based visual companion that serves HTML mockups, wireframes, and diagrams to the user's browser and records their click selections, for design/frontend/architecture questions that are better *seen* than read. Vendored from the superpowers `brainstorming` skill (MIT, obra/superpowers) as a standalone skill so it survives the superpowers drop ([ADR 0002](docs/decisions/0002-drop-superpowers-and-retire-via-cleanup-flag.md)); made Cloud Agent-aware — `start-companion.sh` auto-creates a TLS `http-forward` and the patched `helper.js` upgrades the WebSocket to `wss://` on https pages, while off Cloud Agent it runs plain localhost. See [ADR 0014](docs/decisions/0014-vendor-visual-companion-as-standalone-skill.md).
 
@@ -97,7 +106,7 @@ The five cherry-picked pstack **principles** (type-system discipline, model the 
 
 #### ask-jess
 
-- **ask-jess** — a router over the whole installed stack (`/ask-jess`). Given a situation, it points to the skill or flow that fits — the Matt Pocock idea→ship flow, the vendored pstack skills, the ponytail/caveman modes, and the first-party skills here. Falls back to `scripts/catalog.sh`, which lists every installed skill from `~/.claude/skills`, when the situation isn't in its curated map.
+- **ask-jess**: a router over the whole installed stack (`/ask-jess`). Given a situation, it points to the skill or flow that fits (the Matt Pocock idea→ship flow, the vendored pstack skills, ponytail mode, and the first-party skills here). Falls back to `scripts/catalog.sh`, which lists installed skills across `~/.gemini/config/skills`, `~/.agents/skills` and `~/.claude/skills`, when the situation isn't in its curated map.
 
 Beyond what this repo installs, the `skills` CLI ships its own discovery tool: run `npx skills find [query]` to search for third-party skills without installing anything.
 
@@ -112,18 +121,19 @@ Beyond what this repo installs, the `skills` CLI ships its own discovery tool: r
 
 ## Cloudagent skill hook
 
-`hooks/cloudagent-skill.sh` is a `SessionStart` hook that makes Claude always load
+`hooks/cloudagent-skill.sh` is a `SessionStart` hook that makes the agent always load
 the `cloudagent` skill at the start of every session, so Cloud Agent workspace
 conventions (presenting files/URLs, exposing web servers, notifications) are in
-context before Claude does anything.
+context before the agent does anything.
 
 How it works:
 
-- On `SessionStart`, the hook emits `additionalContext` instructing Claude to
-  invoke the `cloudagent` skill via the Skill tool.
-- It only fires inside a Cloud Agent workspace — detected the same way the skill
-  is (the `cloudagent` CLI on `PATH` or the `CLOUDAGENT_API_URL` env var) — so it
-  stays silent on other machines.
+- On `SessionStart`, the hook emits `additionalContext` for Claude Code (wired into
+  `~/.claude/settings.json` via `hooks/settings-hooks.jq`) or `injectSteps` for
+  Antigravity (wired into `~/.gemini/config/hooks.json` via `hooks/agy-hooks.jq`,
+  passing `--format antigravity`; also auto-detected from stdin).
+- It only fires inside a Cloud Agent workspace (detected via the `cloudagent` CLI on
+  `PATH` or the `CLOUDAGENT_API_URL` env var), so it stays silent on other machines.
 
 Configuration (environment variables):
 
@@ -148,8 +158,9 @@ wired it into `~/.claude/settings.json`, the script unwires it and deletes
 │   ├── keybindings.json                    # Keybinding overrides
 │   └── output-styles/i-have-adhd.md        # "I Have ADHD" output style
 ├── hooks/
-│   ├── cloudagent-skill.sh                 # SessionStart: load the cloudagent skill
-│   ├── settings-hooks.jq                   # Idempotent SessionStart hook wiring
+│   ├── cloudagent-skill.sh                 # SessionStart: load the cloudagent skill (Claude + Antigravity)
+│   ├── settings-hooks.jq                   # Idempotent Claude Code SessionStart hook wiring
+│   ├── agy-hooks.jq                        # Idempotent Antigravity SessionStart hook wiring
 │   └── tests/hooks.test.sh                 # Hook + jq tests
 ├── skills/
 │   ├── adr/SKILL.md                        # ADR enforcement and /adr command
@@ -190,7 +201,7 @@ wired it into `~/.claude/settings.json`, the script unwires it and deletes
 │           ├── review-page.html            # Mockup review UI page
 │           ├── ae-static.cjs + ae/         # Vendored Applied Entropy CSS, fonts, mark (served at /ae/)
 │           └── …                           # server.cjs + start/stop-server + frame-template (upstream, AE-styled)
-├── AGENTS.md                               # Home rules; shared-rules block synced to ~/.claude/AGENTS.md
+├── AGENTS.md                               # Home rules; shared-rules block synced to ~/.claude/AGENTS.md and ~/.gemini/config/AGENTS.md
 ├── repos/                                  # Pointers to child repos, one file per area
 └── docs/decisions/
     └── 0001-serve-js-html-via-http-forward.md  # Use web server for interactive HTML

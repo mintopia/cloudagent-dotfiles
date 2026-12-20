@@ -77,7 +77,7 @@ aside[hidden] { display: none; }
 .thread { display: grid; gap: 6px; }
 .msg { font-size: 14px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .msg b { font-weight: 700; margin-right: 4px; }
-.msg.claude { padding-left: 8px; border-left: 2px solid var(--ae-border-strong); }
+.msg.agent, .msg.claude { padding-left: 8px; border-left: 2px solid var(--ae-border-strong); }
 .linkbtn { border: 0; background: transparent; padding: 0; color: var(--ae-muted); text-decoration: underline; cursor: pointer; font-size: 13px; justify-self: start; }
 .linkbtn:hover { color: var(--ae-fg); }
 .linkbtn:focus-visible { outline: none; box-shadow: var(--ae-ring); border-radius: var(--ae-radius-xs); }
@@ -110,7 +110,7 @@ textarea.ae-textarea { min-height: 64px; font-size: 14px; }
     <div class="tabs grow" id="tabs" role="tablist" aria-label="Mockups"></div>
     <div class="seg ae-segmented" role="group" aria-label="Viewport width" id="vp"></div>
     <button class="ae-btn ae-btn--ghost ae-btn--sm" id="pin" type="button" aria-pressed="false" title="Pin mode (C)">Pin mode <kbd>C</kbd></button>
-    <button class="ae-btn ae-btn--primary ae-btn--sm" id="send" type="button" disabled>Send to Claude</button>
+    <button class="ae-btn ae-btn--primary ae-btn--sm" id="send" type="button" disabled>Send to agent</button>
   </div>
 </div>
 <div class="work" id="work">
@@ -131,8 +131,8 @@ textarea.ae-textarea { min-height: 64px; font-size: 14px; }
 const PRESETS = [1440, 768, 375];
 const GROUPS = [
   ["open", "To send", "Not sent yet."],
-  ["sent", "With Claude", "Waiting for the revision."],
-  ["replied", "Check", "Claude has replied. Resolve or reopen."],
+  ["sent", "With agent", "Waiting for the revision."],
+  ["replied", "Check", "Agent has replied. Resolve or reopen."],
   ["resolved", "Resolved", ""]
 ];
 const KIND = {changed: "Changed", question: "Question", declined: "Declined"};
@@ -157,7 +157,7 @@ function h(tag, attrs = {}, ...kids) {
 }
 if (new URLSearchParams(location.search).has("key")) history.replaceState(null, "", location.pathname + location.hash);
 function httpError(r) {
-  const msg = r.status === 403 ? "Session key rejected. Reopen the full URL including ?key=." : r.status === 502 ? "The server has stopped. Relaunch it from Claude." : "Server error " + r.status + ".";
+  const msg = r.status === 403 ? "Session key rejected. Reopen the full URL including ?key=." : r.status === 502 ? "The server has stopped. Relaunch it from the agent." : "Server error " + r.status + ".";
   return Object.assign(new Error(msg), {served: true});
 }
 const lostOr = e => e && e.served ? e.message : "Connection lost. Retrying…";
@@ -183,8 +183,8 @@ function renderStatus() {
   if (note) { msg = note; cls += noteWarn ? " warn" : " strong"; }
   else if (!S) msg = "Loading…";
   else if (S.status === "finished") { msg = "Review finished"; cls += " strong"; }
-  else if (S.batch) { msg = "Claude is revising"; cls += " strong"; }
-  else if (S.status === "waiting-for-mockups") { msg = S.mockups_error ? "mockups.json problem: " + S.mockups_error : "Waiting for Claude"; cls += S.mockups_error ? " warn" : " strong"; }
+  else if (S.batch) { msg = "Agent is revising"; cls += " strong"; }
+  else if (S.status === "waiting-for-mockups") { msg = S.mockups_error ? "mockups.json problem: " + S.mockups_error : "Waiting for agent"; cls += S.mockups_error ? " warn" : " strong"; }
   else if (S.revision_error) { msg = "Revision problem: " + S.revision_error; cls += " warn"; }
   el.className = cls + " grow"; el.textContent = msg;
 }
@@ -211,7 +211,7 @@ function renderBar() {
   $("finish").disabled = finished() || !S || S.status === "waiting-for-mockups";
   const open = S ? S.comments.filter(c => c.state === "open").length : 0;
   const send = $("send");
-  send.textContent = open ? `Send to Claude (${open})` : "Send to Claude";
+  send.textContent = open ? `Send to agent (${open})` : "Send to agent";
   send.disabled = finished() || !S || !!S.batch || open === 0;
   $("side-toggle").textContent = `Comments (${S ? S.comments.length : 0})`;
   $("side-toggle").setAttribute("aria-expanded", String(sideOpen));
@@ -239,7 +239,7 @@ function syncPanes() {
   });
   const empty = $("empty-msg");
   if (!list.length) {
-    if (!empty) $("stage").append(h("div", {class: "ae-empty ae-empty--boxed empty", id: "empty-msg"}, "Waiting for Claude to write the mockups."));
+    if (!empty) $("stage").append(h("div", {class: "ae-empty ae-empty--boxed empty", id: "empty-msg"}, "Waiting for the agent to write the mockups."));
   } else if (empty) empty.remove();
   if (!list.some(m => m.id === cur)) cur = list.length ? list[0].id : null;
   frames.forEach((f, id) => { f.pane.hidden = id !== cur; });
@@ -399,8 +399,9 @@ function focusComment(c) {
 }
 
 function msgNode(m) {
-  const kind = m.from === "claude" && m.kind ? KIND[m.kind] || m.kind : null;
-  return h("div", {class: "msg " + m.from}, h("b", {}, m.from === "user" ? "You" : kind ? "Claude (" + kind + ")" : "Claude"), m.text);
+  const isAgent = m.from !== "user";
+  const kind = isAgent && m.kind ? KIND[m.kind] || m.kind : null;
+  return h("div", {class: "msg " + m.from}, h("b", {}, isAgent ? (kind ? "Agent (" + kind + ")" : "Agent") : "You"), m.text);
 }
 function draftArea(key, label, initial, ph) {
   const ta = h("textarea", {class: "ae-textarea", "data-key": key, "aria-label": label, placeholder: ph || ""});

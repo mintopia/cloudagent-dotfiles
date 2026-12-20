@@ -34,8 +34,8 @@ Scan for:
 
 Findings must point to skills, tools, or MCPs invoked in this transcript. Speculative routings to skills the parent never opened do not count. To check whether a skill was used, scan the transcript for:
 
-- `Read` tool calls against any `SKILL.md` file (a repo's `skills/`, user-level `~/.claude/skills/`, or plugin-installed skill paths)
-- `Task` prompts that name a skill path
+- `Read` / `read_file` tool calls against any `SKILL.md` file (a repo's `skills/`, `.agents/skills/`, user-level `~/.agents/skills/`, `~/.gemini/config/skills/`, `~/.claude/skills/`, or plugin-installed skill paths)
+- Subagent (`Task`/`Agent`/`invoke_subagent`) prompts that name a skill path
 - Tool calls (Bash, Grep, MCP, etc.) that match a skill's documented commands
 
 Two valid finding shapes:

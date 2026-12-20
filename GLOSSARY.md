@@ -51,7 +51,7 @@ One page under review, shown as a tab: a self-contained HTML file or a page of a
 _Avoid_: Design, screen, prototype
 
 **Comment**:
-One piece of feedback on a Mockup, with or without a Pin, kept as a thread with Claude's Replies. Records the page state and viewport width it was written at. Open until the user marks it Resolved.
+One piece of feedback on a Mockup, with or without a Pin, kept as a thread with the agent's Replies. Records the page state and viewport width it was written at. Open until the user marks it Resolved.
 _Avoid_: Feedback item, issue, note
 
 **Pin**:
@@ -59,13 +59,13 @@ A point on a Mockup's element that a Comment is attached to. Detached when a Rev
 _Avoid_: Marker, annotation
 
 **Batch**:
-The open Comments sent to Claude together with *Send to Claude*.
+The open Comments sent to the agent together with *Send to agent*.
 _Avoid_: Submission (that is a grill term)
 
 **Reply**:
-Claude's answer to one Comment in a Revision: Changed (what was done), Question (needs a decision first) or Declined (why not).
+The agent's answer to one Comment in a Revision: Changed (what was done), Question (needs a decision first) or Declined (why not).
 _Avoid_: Response
 
 **Revision**:
-Claude's update of the Mockups in response to one Batch, which the user then checks Comment by Comment: Resolved or Reopen.
+The agent's update of the Mockups in response to one Batch, which the user then checks Comment by Comment: Resolved or Reopen.
 _Avoid_: Iteration, pass

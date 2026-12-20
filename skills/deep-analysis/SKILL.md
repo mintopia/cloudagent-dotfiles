@@ -1,15 +1,14 @@
 ---
 name: deep-analysis
-description: Explicitly-invoked deep-reasoning harness that gives Claude Fable-5-style depth on a hard problem by running a diverge → refute → converge loop with fresh-context adversarial sub-agents. Frames the problem from first principles, enumerates >=3 genuinely distinct approaches, then dispatches skeptic sub-agents (fresh context — problem + candidate only, never Claude's own reasoning) to refute the leading direction, killing beliefs on majority-refute with Claude as final arbiter, until a direction survives a clean round or the rounds cap. Use ONLY when the user explicitly asks for it — "/deep-analysis", "deeply analyze this", "use deep-analysis on", "go deep on this", "stress-test this analysis/decision" — typically for high-stakes design, architecture, debugging strategy, or research/tradeoff decisions. Does NOT auto-trigger on generic "analyze this" asks. NOT for trivial questions, routine coding, or reviewing already-written code (use /code-review).
+description: >-
+  Explicitly-invoked deep-reasoning harness that runs a diverge -> refute -> converge loop with fresh-context adversarial subagents. Frames the problem from first principles, enumerates >=3 genuinely distinct approaches, then dispatches skeptic subagents (fresh context: problem + candidate only, never the parent's own reasoning) to refute the leading direction, killing beliefs on majority-refute with the parent agent as final arbiter, until a direction survives a clean round or the rounds cap. Use ONLY when the user explicitly asks for it ("/deep-analysis", "deeply analyse this", "use deep-analysis on", "go deep on this", "stress-test this analysis/decision"), typically for high-stakes design, architecture, debugging strategy, or research/tradeoff decisions. Does NOT auto-trigger on generic "analyse this" asks. NOT for trivial questions, routine coding, or reviewing already-written code (use /code-review).
 ---
 
-# Deep-Analysis — Make Claude Go Deep, On Purpose
+# Deep-Analysis: Go Deep, On Purpose
 
-A general-purpose depth harness. It ports the *elicitable* half of what makes
-Anthropic's Mythos-class models (Fable 5 / Mythos 5) feel deep — explicit divergence,
-and **fresh-context adversarial verification** ("separate, fresh-context verifier
-subagents tend to outperform self-critique" — Anthropic's Fable 5 prompting guide) — onto
-Claude here.
+A general-purpose depth harness. It ports explicit divergence and
+**fresh-context adversarial verification** (separate, fresh-context verifier
+subagents tend to outperform self-critique) onto the active agent.
 
 **Honest framing (tell the user this if they ask what it buys):** this raises the
 *floor* — reliability, fewer missed angles, bad directions killed early — by spending
@@ -55,10 +54,8 @@ Enumerate **at least `candidates` genuinely distinct** approaches / hypotheses /
 
 Pick a leading direction and say why.
 
-### 3. REFUTE (fresh-context sub-agents — the heart)
-Dispatch `verifiers` sub-agents **in parallel** (multiple `Agent` tool calls in one
-message). Use `subagent_type: general-purpose`, or `Explore` when the problem is grounded
-in this codebase.
+### 3. REFUTE (fresh-context subagents: the heart)
+Dispatch `verifiers` subagents **in parallel** in a single message (Claude Code: `Agent` tool with `subagent_type: general-purpose` or `Explore` when grounded in the codebase; Antigravity: `invoke_subagent` with `TypeName: "self"` or `"research"`).
 
 Each verifier receives the **problem statement + the leading candidate ONLY**. Do **not**
 include your FRAME/DIVERGE reasoning — fresh context is what makes this beat self-critique
@@ -158,7 +155,7 @@ _Run via deep-analysis — <date>, <N rounds run>, <verifiers> verifiers/round_
 - Don't use this to review already-written code — that's `/code-review`.
 
 ## Honest limitation
-This skill makes Claude *act* deep by orchestrating explicit divergence and adversarial,
-fresh-context verification — paying tokens and latency for what a Mythos-class model does
-internally. It improves reliability and catches bad directions early. It does **not** raise
+This skill makes the agent *act* deep by orchestrating explicit divergence and adversarial,
+fresh-context verification, paying tokens and latency for externalised verification.
+It improves reliability and catches bad directions early. It does **not** raise
 the model's raw reasoning ceiling.

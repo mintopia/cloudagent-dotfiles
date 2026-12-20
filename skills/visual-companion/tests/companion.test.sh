@@ -93,6 +93,13 @@ ok "laptop launch prints server-started" '[ "$(jq -r .type <<<"$OUTL")" = server
 ok "laptop launch does not use tmux"     '! tmux has-session -t visual-companion-laptop 2>/dev/null'
 sleep 1
 ok "laptop server outlives the launch"   'kill -0 "$(cat "$(jq -r .state_dir <<<"$OUTL")/server.pid")"'
+ok "harness detector recognises Claude and Antigravity" 'bash -c "
+  source \"\$1\" --lib-only
+  is_harness_cmd \"/usr/local/bin/claude --resume\" &&
+  is_harness_cmd \"/Users/x/.local/bin/agy --mode auto\" &&
+  is_harness_cmd \"/Applications/Antigravity.app/Contents/MacOS/Antigravity\" &&
+  ! is_harness_cmd \"/bin/bash -c foo\"
+" _ "$SCRIPTS/launch-persistent.sh"'
 
 ok "WebSocket accepts an https origin"  'node -e "
   const s=require(\"net\").connect($(jq -r .port <<<"$OUTP"),\"127.0.0.1\",()=>s.write(\"GET /?key=$(jq -r .url <<<"$OUTP" | sed "s/.*key=//") HTTP/1.1\r\nHost: grill-x.example.test\r\nOrigin: https://grill-x.example.test\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n\r\n\"));

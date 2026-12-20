@@ -9,7 +9,7 @@ argument-hint: "A situation to route, or nothing for the map"
 
 You don't remember every skill, so ask. This routes a situation to the skill or flow that fits.
 
-If the answer isn't in the map below, don't guess — run `scripts/catalog.sh` (or `ls ~/.claude/skills` and read each `SKILL.md` frontmatter) to see what's actually installed right now, and route from that. The map is curated; the catalog is ground truth.
+If the answer isn't in the map below, don't guess: run `scripts/catalog.sh` (which scans `~/.gemini/config/skills`, `~/.agents/skills` and `~/.claude/skills`) to see what's actually installed right now, and route from that. The map is curated; the catalog is ground truth.
 
 ## The main flow: idea → ship
 
@@ -29,7 +29,7 @@ The route most work travels. (For the granular Matt Pocock version of this flow 
 ## Review & verify
 
 - **`/code-review`** — the default two-axis review (Standards + Spec) of a diff or branch. Your #1 review tool.
-- **`/interrogate`** — multi-model *adversarial* review: several independent Claude subagents + a codex reviewer try to break the diff from different angles. Reach for it beyond code-review when a change is risky and you want cross-model blind spots surfaced.
+- **`/interrogate`** — multi-model *adversarial* review: several independent agent subagents + a codex reviewer try to break the diff from different angles. Reach for it beyond code-review when a change is risky and you want cross-model blind spots surfaced.
 - **`/blast-radius`** — before shipping a small-looking change, find what it could break *beyond the diff*, and prove the one fact it's safe by running real code. For risky infra/networking/hardware diffs.
 - **`/create-verification-skill`** — generate a per-repo skill that drives this app the way a user does (playwright for UI/web). Run once per repo that has no scripted way to prove behaviour. **`/maintain-verification-skill`** keeps that skill honest later.
 - **`/security-review`** — security pass over pending changes.

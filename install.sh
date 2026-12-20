@@ -3,6 +3,8 @@ set -euo pipefail
 
 DOTFILES_DIR="$(cd "$(dirname "$0")" && pwd)"
 CLAUDE_DIR="$HOME/.claude"
+AGENTS_DIR="$HOME/.agents"
+GEMINI_CONFIG_DIR="$HOME/.gemini/config"
 
 info()  { printf '\033[36m▸\033[0m %s\n' "$*"; }
 ok()    { printf '\033[32m✔\033[0m %s\n' "$*"; }
@@ -11,31 +13,91 @@ err()   { printf '\033[31m✘\033[0m %s\n' "$*" >&2; }
 
 usage() {
   cat <<'EOF'
-Usage: ./install.sh [--cleanup]
+Usage: ./install.sh [--cleanup] [--target auto|claude|antigravity|all]
 
-  --cleanup   Also purge components these dotfiles used to install but have
-              since dropped (see the DEPRECATED_* lists in this script).
-              Off by default: a plain run only adds and updates, never removes.
-  -h, --help  Show this help.
+  --cleanup           Also purge components these dotfiles used to install but
+                      have since dropped (see the DEPRECATED_* lists in this
+                      script). Off by default: a plain run only adds and
+                      updates, never removes.
+  --target <harness>  Which harness(es) to configure: auto (default), claude,
+                      antigravity, or all. Under auto, each harness is enabled
+                      when its CLI or config directory is present (both if
+                      neither is detected yet).
+  -h, --help          Show this help.
 EOF
 }
 
 CLEANUP=false
+TARGET="auto"
 while [ $# -gt 0 ]; do
   case "$1" in
-    --cleanup)  CLEANUP=true ;;
-    -h|--help)  usage; exit 0 ;;
-    *)          err "Unknown option: $1"; echo; usage; exit 1 ;;
+    --cleanup)
+      CLEANUP=true
+      ;;
+    --target)
+      if [ $# -lt 2 ]; then
+        err "--target requires a value (auto|claude|antigravity|all)"
+        exit 1
+      fi
+      TARGET="$2"
+      shift
+      ;;
+    --target=*)
+      TARGET="${1#--target=}"
+      ;;
+    -h|--help)
+      usage
+      exit 0
+      ;;
+    *)
+      err "Unknown option: $1"
+      echo
+      usage
+      exit 1
+      ;;
   esac
   shift
 done
 
-# Atomically transform a JSON file with jq. The result is written to a temp file
-# and only moved over <target> if jq succeeds AND produced non-empty output —
-# so a jq error or empty result can never truncate the user's settings. Aborts
-# loudly (leaving <target> untouched) on failure.
-# Usage: jq_write <target> <jq args...>   (include the input file in the args)
-jq_write() {
+INSTALL_CLAUDE=false
+INSTALL_AGY=false
+case "$TARGET" in
+  auto)
+    if command -v claude >/dev/null 2>&1 || [ -d "$CLAUDE_DIR" ]; then
+      INSTALL_CLAUDE=true
+    fi
+    if command -v agy >/dev/null 2>&1 || [ -d "$HOME/.gemini" ]; then
+      INSTALL_AGY=true
+    fi
+    if [ "$INSTALL_CLAUDE" = false ] && [ "$INSTALL_AGY" = false ]; then
+      INSTALL_CLAUDE=true
+      INSTALL_AGY=true
+    fi
+    ;;
+  claude)
+    INSTALL_CLAUDE=true
+    ;;
+  antigravity)
+    INSTALL_AGY=true
+    ;;
+  all)
+    INSTALL_CLAUDE=true
+    INSTALL_AGY=true
+    ;;
+  *)
+    err "Unknown --target value: '$TARGET' (expected auto, claude, antigravity, or all)"
+    exit 1
+    ;;
+esac
+
+ensure_json_object() {
+  local target="$1"
+  if [ ! -s "$target" ] || ! grep -q '[^[:space:]]' "$target" 2>/dev/null; then
+    printf '{}\n' > "$target"
+  fi
+}
+
+jq_write_atomic() {
   local target="$1"; shift
   local tmp; tmp=$(mktemp)
   if jq "$@" > "$tmp" && [ -s "$tmp" ]; then
@@ -47,28 +109,16 @@ jq_write() {
   fi
 }
 
-# ---------------------------------------------------------------------------
-# Cleanup (--cleanup)
-# ---------------------------------------------------------------------------
-
-# Components these dotfiles once installed but have since dropped. Retiring
-# something in future means adding one line to the relevant list here.
 DEPRECATED_PLUGINS=(
   "superpowers@claude-plugins-official"
-  # impeccable is now installed as an npx skill, not a plugin.
   "impeccable@impeccable"
 )
-# The impeccable marketplace was added by this script solely for the impeccable
-# plugin; nothing else needs it now that impeccable is an npx skill, so retire
-# it. (superpowers came from claude-plugins-official, which is shared and stays.)
 DEPRECATED_MARKETPLACES=(
   "impeccable"
 )
 DEPRECATED_SKILLS=(
   "local-llm-development"
   "quality-gate"
-  # caveman family (dropped in v2) — confirmed via
-  # `npx skills add JuliusBrussee/caveman --list`
   "caveman"
   "caveman-commit"
   "caveman-review"
@@ -91,23 +141,19 @@ remove_plugin() {
     *[/[:space:]]*|'') err "Refusing unsafe plugin spec: '$plugin'"; return ;;
   esac
 
-  if claude plugin list 2>/dev/null | grep -q "$plugin"; then
-    info "Uninstalling plugin: $plugin"
-    if claude plugin uninstall "$plugin"; then
-      ok "Uninstalled: $plugin"
+  if command -v claude >/dev/null 2>&1; then
+    if claude plugin list 2>/dev/null | grep -q "$plugin"; then
+      info "Uninstalling plugin: $plugin"
+      if claude plugin uninstall "$plugin"; then
+        ok "Uninstalled: $plugin"
+      else
+        err "Failed to uninstall plugin: $plugin"
+      fi
     else
-      err "Failed to uninstall plugin: $plugin"
+      ok "Plugin not installed: $plugin"
     fi
-  else
-    ok "Plugin not installed: $plugin"
   fi
 
-  # `claude plugin uninstall` clears the registry entry and the data dir but
-  # leaves the downloaded plugin in the marketplace cache — megabytes per plugin,
-  # for something we are never reinstalling. Best-effort by design: the cache is
-  # regenerable, so if the layout ever changes this silently does nothing rather
-  # than failing the run. The marketplace itself is left alone; other plugins
-  # usually still need it.
   local cache="$CLAUDE_DIR/plugins/cache/$marketplace/$name"
   if [ -d "$cache" ]; then
     rm -rf "$cache"
@@ -117,6 +163,7 @@ remove_plugin() {
 
 remove_marketplace() {
   local name="$1"
+  command -v claude >/dev/null 2>&1 || return
   if ! claude plugin marketplace list 2>/dev/null | grep -q "$name"; then
     ok "Marketplace not configured: $name"
     return
@@ -129,41 +176,49 @@ remove_marketplace() {
   fi
 }
 
-# Delete an installed skill directory (or symlink) from ~/.claude/skills.
-# The name is validated first: an empty or path-bearing entry would otherwise
-# let `rm -rf` escape the skill directory it is meant to be confined to.
-remove_skill() {
-  local name="$1"
-  case "$name" in
+assert_safe_skill_name() {
+  case "$1" in
     ''|.|..|*/*)
-      err "Refusing to remove unsafe skill name: '$name'"
-      return
+      err "Refusing to remove unsafe skill name: '$1'"
+      return 1
       ;;
   esac
-  local target="$CLAUDE_DIR/skills/$name"
-  if [ ! -e "$target" ] && [ ! -L "$target" ]; then
+}
+
+remove_skill() {
+  local name="$1"
+  assert_safe_skill_name "$name" || return
+  local roots=()
+  if [ "$INSTALL_CLAUDE" = true ]; then roots+=("$CLAUDE_DIR/skills"); fi
+  if [ "$INSTALL_AGY" = true ]; then roots+=("$AGENTS_DIR/skills" "$GEMINI_CONFIG_DIR/skills"); fi
+
+  local removed=false dir target
+  for dir in "${roots[@]}"; do
+    target="$dir/$name"
+    if [ -e "$target" ] || [ -L "$target" ]; then
+      info "Removing skill: $name ($dir)"
+      rm -rf "$target"
+      ok "Removed skill: $name ($dir)"
+      removed=true
+    fi
+  done
+  if [ "$removed" = false ]; then
     ok "Skill not installed: $name"
-    return
   fi
-  info "Removing skill: $name"
-  rm -rf "$target"
-  ok "Removed skill: $name"
 }
 
 run_cleanup() {
   info "Purging deprecated components..."
   local item
-  for item in "${DEPRECATED_PLUGINS[@]}";      do remove_plugin "$item";      done
-  for item in "${DEPRECATED_MARKETPLACES[@]}"; do remove_marketplace "$item"; done
-  for item in "${DEPRECATED_SKILLS[@]}";       do remove_skill "$item";       done
+  if [ "$INSTALL_CLAUDE" = true ]; then
+    for item in "${DEPRECATED_PLUGINS[@]}";      do remove_plugin "$item";      done
+    for item in "${DEPRECATED_MARKETPLACES[@]}"; do remove_marketplace "$item"; done
+  fi
+  for item in "${DEPRECATED_SKILLS[@]}";         do remove_skill "$item";       done
   echo
 }
 
-# ---------------------------------------------------------------------------
-# Plugins
-# ---------------------------------------------------------------------------
-
-install_plugin() {
+claude_install_plugin() {
   local name="$1" marketplace="$2"
   if claude plugin list 2>/dev/null | grep -q "$name@$marketplace"; then
     ok "Plugin already installed: $name"
@@ -177,7 +232,7 @@ install_plugin() {
   fi
 }
 
-add_marketplace() {
+claude_add_marketplace() {
   local repo="$1" name="$2"
   if claude plugin marketplace list 2>/dev/null | grep -q "$name"; then
     ok "Marketplace already added: $name"
@@ -191,7 +246,12 @@ add_marketplace() {
   fi
 }
 
-info "Setting up Cloud Agent dotfiles..."
+targets_label=""
+if [ "$INSTALL_CLAUDE" = true ]; then targets_label="Claude Code"; fi
+if [ "$INSTALL_AGY" = true ]; then
+  targets_label="${targets_label:+$targets_label + }Antigravity"
+fi
+info "Setting up Cloud Agent dotfiles ($targets_label)..."
 echo
 
 # Detect a Cloud Agent workspace the same way the skill and hook do: the
@@ -200,10 +260,10 @@ echo
 # elsewhere they are skipped.
 if command -v cloudagent >/dev/null 2>&1 || [ -n "${CLOUDAGENT_API_URL:-}" ]; then
   IS_CLOUDAGENT=true
-  info "Cloud Agent workspace detected — cloudagent skill + hook will install"
+  info "Cloud Agent workspace detected: cloudagent skill + hook will install"
 else
   IS_CLOUDAGENT=false
-  warn "No Cloud Agent workspace detected — skipping cloudagent skill + hook"
+  warn "No Cloud Agent workspace detected: skipping cloudagent skill + hook"
 fi
 echo
 
@@ -212,38 +272,41 @@ if [ "$CLEANUP" = true ]; then
   run_cleanup
 fi
 
-# --- Marketplaces -----------------------------------------------------------
-info "Configuring plugin marketplaces..."
-add_marketplace "mksglu/context-mode"   "context-mode"
-add_marketplace "karanb192/claude-code-mods" "claude-code-mods"
-echo
+install_claude_plugins() {
+  mkdir -p "$CLAUDE_DIR"
+  if command -v claude >/dev/null 2>&1; then
+    info "Configuring Claude Code plugin marketplaces..."
+    claude_add_marketplace "mksglu/context-mode" "context-mode"
+    claude_add_marketplace "karanb192/claude-code-mods" "claude-code-mods"
+    echo
 
-# --- Plugins ----------------------------------------------------------------
-# impeccable is installed as an npx skill (see Skills), not a plugin.
-# context-mode stays a plugin: its skills wrap the ctx_* MCP server and a
-# PreToolUse routing hook that only the plugin provides.
-info "Installing plugins..."
-install_plugin "context-mode"  "context-mode"
-install_plugin "frontend-design" "claude-plugins-official"
+    # context-mode stays a plugin: its ctx_* MCP server and PreToolUse routing hook ship only in plugin packaging.
+    info "Installing Claude Code plugins..."
+    claude_install_plugin "context-mode" "context-mode"
+    claude_install_plugin "frontend-design" "claude-plugins-official"
 
-# --- Mods -------------------------------------------------------------------
-# Mods install like plugins but need Claude Code 2.1.287+ to load.
-info "Installing mods..."
-install_plugin "cache-tax" "claude-code-mods"
+    # Mods install like plugins but need Claude Code 2.1.287+ to load.
+    info "Installing Claude Code mods..."
+    claude_install_plugin "cache-tax" "claude-code-mods"
 
-# context-mode is upstream, so patch its installed routing hook to let loopback
-# (localhost/127.0.0.1/::1) curl/wget + inline HTTP through instead of
-# redirecting to the ctx_* sandbox — dev-server verification needs raw local
-# requests (retro 2026-10-05). Idempotent, keyed on a marker.
-if [ -f "$DOTFILES_DIR/hooks/patch-context-mode-localhost.mjs" ] && command -v node >/dev/null 2>&1; then
-  info "Patching context-mode hook to allow localhost..."
-  if CLAUDE_DIR="$CLAUDE_DIR" node "$DOTFILES_DIR/hooks/patch-context-mode-localhost.mjs"; then
-    ok "context-mode localhost bypass applied"
+    if [ -f "$DOTFILES_DIR/hooks/patch-context-mode-localhost.mjs" ] && command -v node >/dev/null 2>&1; then
+      info "Patching context-mode hook to allow localhost..."
+      if CLAUDE_DIR="$CLAUDE_DIR" node "$DOTFILES_DIR/hooks/patch-context-mode-localhost.mjs"; then
+        ok "context-mode localhost bypass applied"
+      else
+        warn "context-mode localhost patch did not apply (hook may have changed upstream)"
+      fi
+    fi
+    echo
   else
-    warn "context-mode localhost patch did not apply (hook may have changed upstream)"
+    warn "claude CLI not found: skipping Claude Code plugins and mods"
+    echo
   fi
+}
+
+if [ "$INSTALL_CLAUDE" = true ]; then
+  install_claude_plugins
 fi
-echo
 
 # ---------------------------------------------------------------------------
 # MCP Servers
@@ -253,12 +316,12 @@ info "Configuring MCP servers..."
 
 JCODEMUNCH_REPO="https://github.com/jgravelle/jcodemunch-mcp.git"
 
-if command -v pipx &>/dev/null; then
+if command -v pipx >/dev/null 2>&1; then
   JCODEMUNCH_CMD="pipx"
-elif command -v pip &>/dev/null; then
+elif command -v pip >/dev/null 2>&1; then
   JCODEMUNCH_CMD="pip"
 else
-  err "Neither pipx nor pip found — cannot install jcodemunch-mcp"
+  err "Neither pipx nor pip found: cannot install jcodemunch-mcp"
   JCODEMUNCH_CMD=""
 fi
 
@@ -270,28 +333,34 @@ if [ -n "$JCODEMUNCH_CMD" ]; then
     warn "jcodemunch-mcp may already be installed, continuing..."
   fi
 
-  if grep -q '"jcodemunch"' "$HOME/.claude.json" 2>/dev/null; then
-    ok "MCP server already configured: jcodemunch"
-  else
-    info "Adding jcodemunch MCP server..."
-    if claude mcp add -s user jcodemunch -- jcodemunch-mcp; then
-      ok "Added MCP server: jcodemunch"
+  if [ "$INSTALL_CLAUDE" = true ] && command -v claude >/dev/null 2>&1; then
+    if grep -q '"jcodemunch"' "$HOME/.claude.json" 2>/dev/null; then
+      ok "Claude MCP server already configured: jcodemunch"
     else
-      err "Failed to add jcodemunch MCP server"
+      info "Adding jcodemunch MCP server to Claude Code..."
+      if claude mcp add -s user jcodemunch -- jcodemunch-mcp; then
+        ok "Added Claude MCP server: jcodemunch"
+      else
+        err "Failed to add jcodemunch MCP server to Claude Code"
+      fi
     fi
+  fi
+
+  if [ "$INSTALL_AGY" = true ]; then
+    mkdir -p "$GEMINI_CONFIG_DIR"
+    AGY_MCP_FILE="$GEMINI_CONFIG_DIR/mcp_config.json"
+    ensure_json_object "$AGY_MCP_FILE"
+    jq_write_atomic "$AGY_MCP_FILE" \
+      '(.mcpServers //= {}) | .mcpServers.jcodemunch = ((.mcpServers.jcodemunch // {}) + {command: "jcodemunch-mcp"})' \
+      "$AGY_MCP_FILE"
+    ok "Configured Antigravity MCP server: jcodemunch ($AGY_MCP_FILE)"
   fi
 fi
 echo
 
-# ---------------------------------------------------------------------------
-# npm global dependencies
-# ---------------------------------------------------------------------------
-
 info "Installing npm global dependencies..."
-if command -v npm &>/dev/null; then
-  # @openai/codex — the OpenAI Codex CLI, used by codex-review and the
-  # tsmura grill/codex skills. Idempotent: skip if already on PATH.
-  if command -v codex &>/dev/null; then
+if command -v npm >/dev/null 2>&1; then
+  if command -v codex >/dev/null 2>&1; then
     ok "Already installed: @openai/codex"
   else
     info "Installing @openai/codex..."
@@ -302,7 +371,7 @@ if command -v npm &>/dev/null; then
     fi
   fi
 else
-  err "npm not found — cannot install @openai/codex"
+  err "npm not found: cannot install @openai/codex"
 fi
 echo
 
@@ -312,9 +381,9 @@ echo
 
 FJ_VERSION="v0.7.0"
 info "Installing Forgejo CLI (fj)..."
-if command -v fj &>/dev/null; then
+if command -v fj >/dev/null 2>&1; then
   ok "Already installed: fj"
-elif [ "$(uname -s)" = "Darwin" ] && command -v brew &>/dev/null; then
+elif [ "$(uname -s)" = "Darwin" ] && command -v brew >/dev/null 2>&1; then
   if brew install forgejo-cli; then ok "Installed: fj (brew)"; else err "Failed to install forgejo-cli via brew"; fi
 elif [ "$(uname -s)" = "Linux" ]; then
   fj_arch="$(uname -m)"; [ "$fj_arch" = "arm64" ] && fj_arch="aarch64"
@@ -330,176 +399,200 @@ else
 fi
 echo
 
-# ---------------------------------------------------------------------------
-# Statusline
-# ---------------------------------------------------------------------------
+remove_stale_harmonic_hook() {
+  local hooks_dir="$CLAUDE_DIR/hooks"
+  local stale_hook="$hooks_dir/harmonic-start.sh"
+  if [ -f "$CLAUDE_DIR/settings.json" ] \
+     && grep -q 'harmonic-start.sh' "$CLAUDE_DIR/settings.json" 2>/dev/null; then
+    info "Removing stale harmonic-start hook wiring from settings.json..."
+    jq_write_atomic "$CLAUDE_DIR/settings.json" '
+      (.hooks.SessionStart) |= ((. // [])
+        | map(.hooks |= map(select((.command // "") | endswith("harmonic-start.sh") | not)))
+        | map(select((.hooks | length) > 0)))
+    ' "$CLAUDE_DIR/settings.json"
+    ok "Unwired harmonic-start hook from settings.json"
+  fi
+  if [ -e "$stale_hook" ]; then
+    rm -f "$stale_hook"
+    ok "Removed stale hook file: harmonic-start.sh"
+  fi
+}
 
-info "Setting up statusline..."
-cp "$DOTFILES_DIR/statusline-command.sh" "$CLAUDE_DIR/statusline-command.sh"
-chmod +x "$CLAUDE_DIR/statusline-command.sh"
-ok "Statusline installed"
-echo
+configure_claude_code() {
+  info "Setting up Claude Code statusline..."
+  cp "$DOTFILES_DIR/statusline-command.sh" "$CLAUDE_DIR/statusline-command.sh"
+  chmod +x "$CLAUDE_DIR/statusline-command.sh"
+  ok "Statusline installed"
+  echo
 
-# ---------------------------------------------------------------------------
-# Settings & Keybindings
-# ---------------------------------------------------------------------------
+  info "Configuring Claude Code settings..."
+  if [ -f "$CLAUDE_DIR/settings.json" ]; then
+    jq_write_atomic "$CLAUDE_DIR/settings.json" \
+      -s '.[0] * .[1]' "$CLAUDE_DIR/settings.json" "$DOTFILES_DIR/config/settings.json"
+    ok "Merged settings.json"
+  else
+    cp "$DOTFILES_DIR/config/settings.json" "$CLAUDE_DIR/settings.json"
+    ok "Installed settings.json"
+  fi
 
-info "Configuring Claude Code settings..."
-
-if [ -f "$CLAUDE_DIR/settings.json" ]; then
-  # Merge dotfile settings into existing settings (dotfile values win)
-  jq_write "$CLAUDE_DIR/settings.json" \
-    -s '.[0] * .[1]' "$CLAUDE_DIR/settings.json" "$DOTFILES_DIR/config/settings.json"
-  ok "Merged settings.json"
-else
-  cp "$DOTFILES_DIR/config/settings.json" "$CLAUDE_DIR/settings.json"
-  ok "Installed settings.json"
-fi
-
-# Wire the statusline into settings.json with the absolute installed path.
-# Done here (not in config/settings.json) because the path is machine-specific;
-# setting the key every run keeps it idempotent.
-jq_write "$CLAUDE_DIR/settings.json" \
-   --arg cmd "$CLAUDE_DIR/statusline-command.sh" \
-   '.statusLine = {type: "command", command: $cmd}' \
-   "$CLAUDE_DIR/settings.json"
-ok "Wired statusline into settings.json"
-
-# ---------------------------------------------------------------------------
-# Output style — "I Have ADHD"
-# ---------------------------------------------------------------------------
-# Installed as a native Claude Code output style: the file goes in
-# ~/.claude/output-styles/, and config/settings.json sets "outputStyle" to make
-# it the active style (merged into ~/.claude/settings.json in the Settings step).
-
-info "Installing output style..."
-OUTPUT_STYLES_DIR="$CLAUDE_DIR/output-styles"
-mkdir -p "$OUTPUT_STYLES_DIR"
-cp "$DOTFILES_DIR/config/output-styles/i-have-adhd.md" "$OUTPUT_STYLES_DIR/i-have-adhd.md"
-ok "Installed output style: I Have ADHD"
-echo
-
-# ---------------------------------------------------------------------------
-# Hooks (Cloud Agent workspaces only)
-# ---------------------------------------------------------------------------
-# The cloudagent-skill hook loads the cloudagent skill, so it is installed and
-# wired only inside a Cloud Agent workspace.
-
-# Retire the harmonic-start hook, which these dotfiles used to install. Done
-# unconditionally (not gated behind --cleanup) because a stale wiring keeps
-# firing on every SessionStart and starts a daemon we no longer want. Unwire it
-# from settings.json and delete the hook file, best-effort, if present.
-HOOKS_DIR="$CLAUDE_DIR/hooks"
-STALE_HARMONIC_HOOK="$HOOKS_DIR/harmonic-start.sh"
-if [ -f "$CLAUDE_DIR/settings.json" ] \
-   && grep -q 'harmonic-start.sh' "$CLAUDE_DIR/settings.json" 2>/dev/null; then
-  info "Removing stale harmonic-start hook wiring from settings.json..."
-  jq_write "$CLAUDE_DIR/settings.json" '
-    (.hooks.SessionStart) |= ((. // [])
-      | map(.hooks |= map(select((.command // "") | endswith("harmonic-start.sh") | not)))
-      | map(select((.hooks | length) > 0)))
-  ' "$CLAUDE_DIR/settings.json"
-  ok "Unwired harmonic-start hook from settings.json"
-fi
-if [ -e "$STALE_HARMONIC_HOOK" ]; then
-  rm -f "$STALE_HARMONIC_HOOK"
-  ok "Removed stale hook file: harmonic-start.sh"
-fi
-echo
-
-if [ "$IS_CLOUDAGENT" = true ]; then
-  info "Installing hooks..."
-  mkdir -p "$HOOKS_DIR"
-
-  cp "$DOTFILES_DIR/hooks/cloudagent-skill.sh" "$HOOKS_DIR/cloudagent-skill.sh"
-  chmod +x "$HOOKS_DIR/cloudagent-skill.sh"
-  ok "Installed cloudagent-skill.sh"
-
-  # Wire the SessionStart hook idempotently, preserving any existing hooks.
-  # Absolute paths are machine-specific, so this is done here (not in
-  # config/settings.json) and is safe to re-run.
-  SESSION_START_CMD="$HOOKS_DIR/cloudagent-skill.sh"
-  jq_write "$CLAUDE_DIR/settings.json" \
-     --arg session_start_cmd "$SESSION_START_CMD" \
-     -f "$DOTFILES_DIR/hooks/settings-hooks.jq" \
+  jq_write_atomic "$CLAUDE_DIR/settings.json" \
+     --arg cmd "$CLAUDE_DIR/statusline-command.sh" \
+     '.statusLine = {type: "command", command: $cmd}' \
      "$CLAUDE_DIR/settings.json"
-  ok "Wired cloudagent-skill hook into settings.json"
+  ok "Wired statusline into settings.json"
+
+  # Native Claude Code output style (ADR 0009); kept Claude-only.
+  info "Installing Claude Code output style..."
+  OUTPUT_STYLES_DIR="$CLAUDE_DIR/output-styles"
+  mkdir -p "$OUTPUT_STYLES_DIR"
+  cp "$DOTFILES_DIR/config/output-styles/i-have-adhd.md" "$OUTPUT_STYLES_DIR/i-have-adhd.md"
+  ok "Installed output style: I Have ADHD"
   echo
-else
-  info "Skipping hooks (not a Cloud Agent workspace)"
+
+  remove_stale_harmonic_hook
   echo
+
+  if [ "$IS_CLOUDAGENT" = true ]; then
+    info "Installing Claude Code hooks..."
+    HOOKS_DIR="$CLAUDE_DIR/hooks"
+    mkdir -p "$HOOKS_DIR"
+    cp "$DOTFILES_DIR/hooks/cloudagent-skill.sh" "$HOOKS_DIR/cloudagent-skill.sh"
+    chmod +x "$HOOKS_DIR/cloudagent-skill.sh"
+    ok "Installed Claude cloudagent-skill.sh"
+
+    SESSION_START_CMD="$HOOKS_DIR/cloudagent-skill.sh"
+    jq_write_atomic "$CLAUDE_DIR/settings.json" \
+       --arg session_start_cmd "$SESSION_START_CMD" \
+       -f "$DOTFILES_DIR/hooks/settings-hooks.jq" \
+       "$CLAUDE_DIR/settings.json"
+    ok "Wired cloudagent-skill hook into Claude settings.json"
+    echo
+  else
+    info "Skipping Claude Code hooks (not a Cloud Agent workspace)"
+    echo
+  fi
+
+  cp "$DOTFILES_DIR/config/keybindings.json" "$CLAUDE_DIR/keybindings.json"
+  ok "Installed keybindings.json"
+  echo
+}
+
+install_antigravity_hooks() {
+  if [ "$IS_CLOUDAGENT" = true ]; then
+    info "Installing Antigravity hooks..."
+    AGY_HOOKS_DIR="$GEMINI_CONFIG_DIR/hooks"
+    AGY_HOOKS_FILE="$GEMINI_CONFIG_DIR/hooks.json"
+    mkdir -p "$AGY_HOOKS_DIR"
+    cp "$DOTFILES_DIR/hooks/cloudagent-skill.sh" "$AGY_HOOKS_DIR/cloudagent-skill.sh"
+    chmod +x "$AGY_HOOKS_DIR/cloudagent-skill.sh"
+    ok "Installed Antigravity cloudagent-skill.sh"
+
+    ensure_json_object "$AGY_HOOKS_FILE"
+    jq_write_atomic "$AGY_HOOKS_FILE" \
+      --arg session_start_cmd "$AGY_HOOKS_DIR/cloudagent-skill.sh --format antigravity" \
+      -f "$DOTFILES_DIR/hooks/agy-hooks.jq" \
+      "$AGY_HOOKS_FILE"
+    ok "Wired cloudagent-skill hook into $AGY_HOOKS_FILE"
+    echo
+  else
+    info "Skipping Antigravity hooks (not a Cloud Agent workspace)"
+    echo
+  fi
+}
+
+if [ "$INSTALL_CLAUDE" = true ]; then
+  configure_claude_code
 fi
 
-cp "$DOTFILES_DIR/config/keybindings.json" "$CLAUDE_DIR/keybindings.json"
-ok "Installed keybindings.json"
-echo
+if [ "$INSTALL_AGY" = true ]; then
+  install_antigravity_hooks
+fi
 
-# ---------------------------------------------------------------------------
-# AGENTS.md — sync shared rules
-# ---------------------------------------------------------------------------
-# Copies the shared-rules block from this repo's AGENTS.md into
-# ~/.claude/AGENTS.md, replacing any previous copy so rule changes propagate.
-# A legacy once-only "## Decision Memory" append is left alone.
-
-info "Syncing shared rules into user AGENTS.md..."
-AGENTS_FILE="$CLAUDE_DIR/AGENTS.md"
 RULES=$(sed -n '/<!-- shared-rules:start/,/<!-- shared-rules:end -->/p' "$DOTFILES_DIR/AGENTS.md")
 if [ -z "$RULES" ]; then
   err "Shared-rules markers not found in $DOTFILES_DIR/AGENTS.md"
   exit 1
 fi
-touch "$AGENTS_FILE"
-tmp=$(mktemp)
-sed '/<!-- shared-rules:start/,/<!-- shared-rules:end -->/d' "$AGENTS_FILE" > "$tmp"
-printf '%s\n' "$RULES" >> "$tmp"
-mv "$tmp" "$AGENTS_FILE"
-ok "Synced shared rules into AGENTS.md"
+
+sync_shared_rules() {
+  local target="$1"
+  mkdir -p "$(dirname "$target")"
+  touch "$target"
+  local tmp; tmp=$(mktemp)
+  sed '/<!-- shared-rules:start/,/<!-- shared-rules:end -->/d' "$target" > "$tmp"
+  printf '%s\n' "$RULES" >> "$tmp"
+  mv "$tmp" "$target"
+  ok "Synced shared rules into $target"
+}
+
+info "Syncing shared rules into user AGENTS.md..."
+if [ "$INSTALL_CLAUDE" = true ]; then sync_shared_rules "$CLAUDE_DIR/AGENTS.md"; fi
+if [ "$INSTALL_AGY" = true ]; then sync_shared_rules "$GEMINI_CONFIG_DIR/AGENTS.md"; fi
 echo
 
 # ---------------------------------------------------------------------------
 # Skills
 # ---------------------------------------------------------------------------
 
-info "Installing skills..."
-SKILLS_DIR="$CLAUDE_DIR/skills"
-mkdir -p "$SKILLS_DIR"
-
-# Local skills from this dotfiles repo. Collect names so the summary below is
-# derived from the filesystem rather than a hand-maintained (drift-prone) list.
 INSTALLED_SKILLS=()
-for skill_dir in "$DOTFILES_DIR"/skills/*/; do
-  skill_name="$(basename "$skill_dir")"
-  # The cloudagent skill is only useful in a Cloud Agent workspace.
-  if [ "$skill_name" = "cloudagent" ] && [ "$IS_CLOUDAGENT" != true ]; then
-    info "Skipping cloudagent skill (not a Cloud Agent workspace)"
-    continue
-  fi
-  action="Installed"
-  [ -d "$SKILLS_DIR/$skill_name" ] && [ -f "$SKILLS_DIR/$skill_name/SKILL.md" ] && action="Updated"
-  mkdir -p "$SKILLS_DIR/$skill_name"
-  cp "$skill_dir/SKILL.md" "$SKILLS_DIR/$skill_name/SKILL.md"
-  # Copy additional markdown files (prompt templates, etc.)
-  find "$skill_dir" -maxdepth 1 -name '*.md' ! -name 'SKILL.md' -exec cp {} "$SKILLS_DIR/$skill_name/" \;
-  # Copy bundled resources (scripts/, references/, assets/) if present
-  for res_dir in scripts references assets; do
-    if [ -d "$skill_dir/$res_dir" ]; then
-      cp -r "$skill_dir/$res_dir" "$SKILLS_DIR/$skill_name/"
+
+copy_local_skills() {
+  local dest="$1" record="$2"
+  mkdir -p "$dest"
+  local skill_dir skill_name action res_dir
+  for skill_dir in "$DOTFILES_DIR"/skills/*/; do
+    skill_name="$(basename "$skill_dir")"
+    if [ "$skill_name" = "cloudagent" ] && [ "$IS_CLOUDAGENT" != true ]; then
+      if [ "$record" = true ]; then info "Skipping cloudagent skill (not a Cloud Agent workspace)"; fi
+      continue
     fi
+    action="Installed"
+    if [ -d "$dest/$skill_name" ] && [ -f "$dest/$skill_name/SKILL.md" ]; then action="Updated"; fi
+    mkdir -p "$dest/$skill_name"
+    cp "$skill_dir/SKILL.md" "$dest/$skill_name/SKILL.md"
+    find "$skill_dir" -maxdepth 1 -name '*.md' ! -name 'SKILL.md' -exec cp {} "$dest/$skill_name/" \;
+    for res_dir in scripts references assets; do
+      if [ -d "$skill_dir/$res_dir" ]; then
+        cp -r "$skill_dir/$res_dir" "$dest/$skill_name/"
+      fi
+    done
+    ok "$action skill: $skill_name ($dest)"
+    if [ "$record" = true ]; then INSTALLED_SKILLS+=("$skill_name"); fi
   done
-  ok "$action skill: $skill_name"
-  INSTALLED_SKILLS+=("$skill_name")
-done
+}
+
+info "Installing local skills..."
+recorded=false
+if [ "$INSTALL_CLAUDE" = true ]; then
+  copy_local_skills "$CLAUDE_DIR/skills" true
+  recorded=true
+fi
+if [ "$INSTALL_AGY" = true ]; then
+  if [ "$recorded" = true ]; then
+    copy_local_skills "$AGENTS_DIR/skills" false
+  else
+    copy_local_skills "$AGENTS_DIR/skills" true
+  fi
+fi
 
 mkdir -p "$HOME/.local/bin"
-chmod +x "$SKILLS_DIR/forgejo/scripts/forgejo.py"
-ln -sf "$SKILLS_DIR/forgejo/scripts/forgejo.py" "$HOME/.local/bin/forgejo"
-ok "Linked forgejo script into ~/.local/bin"
+FORGEJO_SCRIPT=""
+if [ "$INSTALL_AGY" = true ] && [ -f "$AGENTS_DIR/skills/forgejo/scripts/forgejo.py" ]; then
+  FORGEJO_SCRIPT="$AGENTS_DIR/skills/forgejo/scripts/forgejo.py"
+elif [ -f "$CLAUDE_DIR/skills/forgejo/scripts/forgejo.py" ]; then
+  FORGEJO_SCRIPT="$CLAUDE_DIR/skills/forgejo/scripts/forgejo.py"
+fi
+if [ -n "$FORGEJO_SCRIPT" ]; then
+  chmod +x "$FORGEJO_SCRIPT"
+  ln -sf "$FORGEJO_SCRIPT" "$HOME/.local/bin/forgejo"
+  ok "Linked forgejo script into ~/.local/bin"
+fi
 
-# mattpocock/skills — install by explicit name. (mattpocock-skills also exists
-# as a plugin in claude-plugins-official, but the npx-where-possible rule keeps
-# it on npx.) We name each skill instead of using --skill '*' (a.k.a. --all):
-# the glob-all install fails most of the time. Refresh this list with:
-#   npx skills add mattpocock/skills --list
+NPX_AGENT_FLAGS=()
+if [ "$INSTALL_CLAUDE" = true ]; then NPX_AGENT_FLAGS+=(--agent claude-code); fi
+if [ "$INSTALL_AGY" = true ]; then NPX_AGENT_FLAGS+=(--agent antigravity); fi
+
+# mattpocock/skills: installed by explicit name (glob --all fails intermittently).
 MATTPOCOCK_SKILLS=(
   ask-matt
   claude-handoff
@@ -545,20 +638,14 @@ for s in "${MATTPOCOCK_SKILLS[@]}"; do
   mp_skill_flags+=(--skill "$s")
 done
 info "Installing ${#MATTPOCOCK_SKILLS[@]} mattpocock/skills by name..."
-if npx -y skills add mattpocock/skills "${mp_skill_flags[@]}" -g -y --copy; then
+if npx -y skills add mattpocock/skills "${mp_skill_flags[@]}" "${NPX_AGENT_FLAGS[@]}" -g -y --copy; then
   ok "Installed mattpocock/skills (${#MATTPOCOCK_SKILLS[@]} named)"
 else
   err "Failed to install mattpocock/skills"
 fi
 echo
 
-# pstack (cursor/plugins) — install four skills UNCHANGED from upstream by name.
-# These need no Cursor->Claude rework, so they track upstream instead of being
-# vendored. The rework-heavy pstack skills (why, interrogate, create-verification-
-# skill, maintain-verification-skill, reflect) are vendored as first-party skills
-# under skills/ instead — see ADR 0012. cursor/plugins is a monorepo of ~79 skills;
-# we name the four we want. Refresh the available list with:
-#   npx skills add cursor/plugins --list
+# pstack (cursor/plugins): four upstream skills that need no rework (ADR 0012).
 PSTACK_SKILLS=(
   unslop
   blast-radius
@@ -570,26 +657,24 @@ for s in "${PSTACK_SKILLS[@]}"; do
   pstack_skill_flags+=(--skill "$s")
 done
 info "Installing ${#PSTACK_SKILLS[@]} pstack skills by name (unchanged from upstream)..."
-if npx -y skills add cursor/plugins "${pstack_skill_flags[@]}" -g -y --copy; then
+if npx -y skills add cursor/plugins "${pstack_skill_flags[@]}" "${NPX_AGENT_FLAGS[@]}" -g -y --copy; then
   ok "Installed pstack skills (${#PSTACK_SKILLS[@]} named)"
 else
   err "Failed to install pstack skills"
 fi
 echo
 
-# Third-party skills installed via npx. The whole set is pulled from each repo
-# — no --skill filter. impeccable moved here from a plugin (it is a single
-# self-contained skill with no MCP/hooks).
-declare -A THIRDPARTY_SKILLS=(
-  [pbakaus/impeccable]="impeccable skill"
-  [DietrichGebert/ponytail]="ponytail family"
-  [tsmura/grill-me-codex]="grill + codex-plan-review family"
-  [petergyang/no-ai-slop]="no-ai-slop skill"
+THIRDPARTY_REPOS=(
+  "pbakaus/impeccable|impeccable skill"
+  "DietrichGebert/ponytail|ponytail family"
+  "tsmura/grill-me-codex|grill + codex-plan-review family"
+  "petergyang/no-ai-slop|no-ai-slop skill"
 )
-for repo in "${!THIRDPARTY_SKILLS[@]}"; do
-  label="${THIRDPARTY_SKILLS[$repo]}"
+for entry in "${THIRDPARTY_REPOS[@]}"; do
+  repo="${entry%%|*}"
+  label="${entry#*|}"
   info "Installing $repo ($label)..."
-  if npx -y skills add "$repo" -g -y --copy; then
+  if npx -y skills add "$repo" "${NPX_AGENT_FLAGS[@]}" -g -y --copy; then
     ok "Installed $repo"
   else
     err "Failed to install $repo"
@@ -597,10 +682,8 @@ for repo in "${!THIRDPARTY_SKILLS[@]}"; do
 done
 echo
 
-# humanlayer/skills — show-me only. The repo is a grab-bag of ~10 skills;
-# refresh the list with: npx skills add humanlayer/skills --list
 info "Installing humanlayer/skills (show-me)..."
-if npx -y skills add humanlayer/skills --skill show-me -g -y --copy; then
+if npx -y skills add humanlayer/skills --skill show-me "${NPX_AGENT_FLAGS[@]}" -g -y --copy; then
   ok "Installed humanlayer/skills (show-me)"
 else
   err "Failed to install humanlayer/skills (show-me)"
@@ -621,33 +704,38 @@ echo
 # Done
 # ---------------------------------------------------------------------------
 
-printf '\033[32m━━━ Setup complete ━━━\033[0m\n'
+printf '\033[32m━━━ Setup complete (%s) ━━━\033[0m\n' "$targets_label"
 echo
-# Join the collected skill names as "a, b, c" (derived, never drifts).
 skills_joined=$(printf ', %s' "${INSTALLED_SKILLS[@]}"); skills_joined=${skills_joined:2}
 echo "Installed:"
-echo "  Plugins:     context-mode, frontend-design"
-echo "  Mods:        cache-tax"
-echo "  MCP servers: jcodemunch"
+if [ "$INSTALL_CLAUDE" = true ]; then
+  echo "  Plugins:     context-mode, frontend-design (Claude Code)"
+  echo "  Mods:        cache-tax (Claude Code)"
+fi
+echo "  MCP servers: jcodemunch ($targets_label)"
 echo "  npm:         @openai/codex"
 echo "  Skills:      $skills_joined"
 echo "  Skills (mp): ${#MATTPOCOCK_SKILLS[@]} mattpocock/skills (named)"
 echo "  Skills (ps): ${#PSTACK_SKILLS[@]} pstack skills (named, unchanged from upstream)"
 echo "  Skills (3p): impeccable, ponytail family, tsmura grill/codex family, no-ai-slop, show-me (via npx skills)"
 if [ "$IS_CLOUDAGENT" = true ]; then
-  echo "  Hooks:       cloudagent-skill (session-start)"
+  echo "  Hooks:       cloudagent-skill (SessionStart, $targets_label)"
+else
+  echo "  (cloudagent skill + hook skipped: not a Cloud Agent workspace)"
 fi
-echo "  Output style: I Have ADHD (~/.claude/output-styles, active via settings)"
-if [ "$IS_CLOUDAGENT" != true ]; then
-  echo "  (cloudagent skill + hook skipped — not a Cloud Agent workspace)"
+if [ "$INSTALL_CLAUDE" = true ]; then
+  echo "  Output style: I Have ADHD (~/.claude/output-styles, Claude Code only)"
+  echo "  Statusline:  ~/.claude/statusline-command.sh"
+  echo "  Settings:    ~/.claude/settings.json"
+  echo "  Keybindings: ~/.claude/keybindings.json"
+  echo "  AGENTS.md:   ~/.claude/AGENTS.md (shared rules)"
 fi
-echo "  Statusline:  ~/.claude/statusline-command.sh"
-echo "  Settings:    ~/.claude/settings.json"
-echo "  Keybindings: ~/.claude/keybindings.json"
-echo "  AGENTS.md:   shared rules"
+if [ "$INSTALL_AGY" = true ]; then
+  echo "  Skills dir:  ~/.agents/skills"
+  echo "  MCP config:  ~/.gemini/config/mcp_config.json"
+  echo "  AGENTS.md:   ~/.gemini/config/AGENTS.md (shared rules)"
+fi
 echo "  Git:         Jessica Smith <jess@mintopia.net>"
-# Derived from the DEPRECATED_* lists rather than hand-maintained, so the
-# summary tracks the lists automatically.
 if [ "$CLEANUP" = true ]; then
   purged_joined=$(printf ', %s' \
     "${DEPRECATED_PLUGINS[@]}" "${DEPRECATED_MARKETPLACES[@]}" "${DEPRECATED_SKILLS[@]}")
@@ -656,4 +744,4 @@ if [ "$CLEANUP" = true ]; then
   echo "  ${purged_joined:2}"
 fi
 echo
-echo "Restart Claude Code for all changes to take effect."
+echo "Restart your agent harness ($targets_label) for all changes to take effect."

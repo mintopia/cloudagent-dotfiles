@@ -1,22 +1,34 @@
 #!/usr/bin/env bash
 # Ground-truth skill catalogue for /ask-jess.
-# Lists every installed skill (name + description) from ~/.claude/skills so the
-# router can enumerate what's ACTUALLY present rather than trust a hand-list.
+# Lists installed skills (name + description) across Antigravity and Claude Code
+# skill directories, deduplicated by skill name (earlier directories win).
 set -euo pipefail
 
-SKILLS_DIR="${CLAUDE_SKILLS_DIR:-$HOME/.claude/skills}"
+dirs=()
+if [ -n "${SKILLS_DIRS:-}" ]; then
+  IFS=':' read -r -a dirs <<< "$SKILLS_DIRS"
+elif [ -n "${CLAUDE_SKILLS_DIR:-}" ]; then
+  dirs=("$CLAUDE_SKILLS_DIR")
+else
+  dirs=("$HOME/.gemini/config/skills" "$HOME/.agents/skills" "$HOME/.claude/skills")
+fi
 
-[ -d "$SKILLS_DIR" ] || { echo "No skills dir at $SKILLS_DIR" >&2; exit 1; }
+existing=()
+for dir in "${dirs[@]}"; do
+  [ -d "$dir" ] && existing+=("$dir")
+done
 
+if [ "${#existing[@]}" -eq 0 ]; then
+  echo "No skills directory found" >&2
+  exit 1
+fi
+
+seen="|"
 count=0
-for d in "$SKILLS_DIR"/*/; do
-  f="$d/SKILL.md"
-  [ -f "$f" ] || continue
-  # Read frontmatter (between the first two --- lines).
-  name=$(awk '/^---/{c++;next} c==1 && /^name:/{sub(/^name:[[:space:]]*/,"");print;exit}' "$f")
-  # Grab description. Handle folded/literal scalars (`description: >` or `|`) by
-  # falling through to the first indented continuation line.
-  desc=$(awk '
+lines=()
+
+extract_frontmatter_description() {
+  awk '
     /^---/{c++; next}
     c==1 && /^description:/{
       sub(/^description:[[:space:]]*/,""); v=$0
@@ -24,14 +36,31 @@ for d in "$SKILLS_DIR"/*/; do
       print v; exit
     }
     c==1 && grab && /[^[:space:]]/{ sub(/^[[:space:]]+/,""); print; exit }
-  ' "$f")
-  [ -n "$name" ] || name=$(basename "$d")
-  # Trim surrounding quotes and clip long descriptions.
-  desc=${desc#\"}; desc=${desc%\"}
-  [ "${#desc}" -gt 160 ] && desc="${desc:0:157}..."
-  printf '%-32s %s\n' "$name" "$desc"
-  count=$((count + 1))
-done | sort
+  ' "$1"
+}
+
+for skills_dir in "${existing[@]}"; do
+  for d in "$skills_dir"/*/; do
+    f="$d/SKILL.md"
+    [ -f "$f" ] || continue
+    name=$(awk '/^---/{c++;next} c==1 && /^name:/{sub(/^name:[[:space:]]*/,"");print;exit}' "$f")
+    [ -n "$name" ] || name=$(basename "$d")
+    case "$seen" in
+      *"|$name|"*) continue ;;
+    esac
+    seen="${seen}${name}|"
+
+    desc="$(extract_frontmatter_description "$f")"
+    desc=${desc#\"}; desc=${desc%\"}
+    [ "${#desc}" -gt 160 ] && desc="${desc:0:157}..."
+    lines+=("$(printf '%-32s %s' "$name" "$desc")")
+    count=$((count + 1))
+  done
+done
+
+if [ "$count" -gt 0 ]; then
+  printf '%s\n' "${lines[@]}" | sort
+fi
 
 echo
-echo "$count skills in $SKILLS_DIR" >&2
+echo "$count skills across ${existing[*]}" >&2

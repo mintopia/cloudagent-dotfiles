@@ -25,9 +25,9 @@
 ### Subagents
 - Delegate to subagents; run parallel teams that coordinate by messaging.
 - Set model and subagent type explicitly:
-  - Planning, reasoning, deep debugging: Opus / Sol
-  - Explore, coding, review: Sonnet / Terra
-  - Trivial edits, docs: Haiku / Luna
+  - Planning, reasoning, deep debugging: Opus / Sol (Claude Code) or `pro` / Neon (Antigravity)
+  - Explore, coding, review: Sonnet / Terra (Claude Code) or `inherit` / Carbon (Antigravity)
+  - Trivial edits, docs: Haiku / Luna (Claude Code) or `flash` / `flash_lite` (Antigravity)
 - Long results go to a scratchpad file; return one line plus the path.
 
 ### Git

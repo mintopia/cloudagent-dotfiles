@@ -145,7 +145,7 @@ footer { padding-block: 0 40px; color: var(--ae-muted); font-size: 13px; }
       <input type="search" id="f-q" class="ae-input" placeholder="Search findings, files…" aria-label="Search findings">
       <button class="btn ae-btn ae-btn--ghost ae-btn--sm" id="expand" type="button">Expand all</button>
       <button class="btn ae-btn ae-btn--ghost ae-btn--sm" id="copy" type="button">Copy decisions</button>
-      <button class="btn primary ae-btn ae-btn--primary ae-btn--sm" id="done" type="button">Send to Claude</button>
+      <button class="btn primary ae-btn ae-btn--primary ae-btn--sm" id="done" type="button">Send to agent</button>
     </div>
     <div class="note-bar" id="status" role="status">Loading findings…</div>
   </div>
@@ -183,7 +183,7 @@ function h(tag, attrs = {}, ...kids) {
 
 if (new URLSearchParams(location.search).has("key")) history.replaceState(null, "", location.pathname + location.hash);
 function httpError(r) {
-  const msg = r.status === 403 ? "Session key rejected. Reopen the full URL including ?key=." : r.status === 502 ? "The server has stopped. Relaunch it from Claude." : "Server error " + r.status + ".";
+  const msg = r.status === 403 ? "Session key rejected. Reopen the full URL including ?key=." : r.status === 502 ? "The server has stopped. Relaunch it from the agent." : "Server error " + r.status + ".";
   return Object.assign(new Error(msg), {served: true});
 }
 const lostOr = e => e && e.served ? e.message : "Connection lost. Retrying…";
@@ -208,13 +208,13 @@ function setStatus(msg, warn) { const s = document.getElementById("status"); s.t
 function setStatusFor(s) {
   status = s;
   const doneBtn = document.getElementById("done");
-  if (s === "agent-working") { setStatus("Sent to Claude. Edit anything to reopen the triage."); doneBtn.disabled = true; doneBtn.textContent = "Sent"; }
-  else { setStatus("Decisions save as you go. Press Send to Claude when you're finished."); doneBtn.disabled = false; renderDoneLabel(); }
+  if (s === "agent-working") { setStatus("Sent to agent. Edit anything to reopen the triage."); doneBtn.disabled = true; doneBtn.textContent = "Sent"; }
+  else { setStatus("Decisions save as you go. Press Send to agent when you're finished."); doneBtn.disabled = false; renderDoneLabel(); }
 }
 function renderDoneLabel() {
   if (status === "agent-working") return;
   const open = F.filter(f => !(state[String(f.id)] || {}).decision).length;
-  document.getElementById("done").textContent = open ? `Send to Claude (${open} undecided)` : "Send to Claude";
+  document.getElementById("done").textContent = open ? `Send to agent (${open} undecided)` : "Send to agent";
 }
 
 function buildCard(f) {
@@ -350,7 +350,7 @@ function renderHeader() {
   document.title = DATA.title;
   fmt(document.getElementById("eyebrow"), DATA.eyebrow || "");
   fmt(document.getElementById("h1"), DATA.title);
-  fmt(document.getElementById("lede"), DATA.lede || "Choose Resolve (and which fix) or Allow (accept it as is) for each finding, and add notes. Decisions save as you go; press Send to Claude when you're finished.");
+  fmt(document.getElementById("lede"), DATA.lede || "Choose Resolve (and which fix) or Allow (accept it as is) for each finding, and add notes. Decisions save as you go; press Send to agent when you're finished.");
   const v = document.getElementById("verdict"); v.textContent = "";
   if (DATA.verdict) { v.append(h("b", {}, "Verdict: "), fmt(h("span"), DATA.verdict)); v.hidden = false; } else v.hidden = true;
   const ft = document.getElementById("footer");
@@ -363,7 +363,7 @@ function renderHeader() {
 }
 function load(snap) {
   if (!snap.findings) {
-    setStatus(snap.findings_error ? "findings.json problem: " + snap.findings_error : "Waiting for Claude to write the findings…", !!snap.findings_error);
+    setStatus(snap.findings_error ? "findings.json problem: " + snap.findings_error : "Waiting for the agent to write the findings…", !!snap.findings_error);
     return;
   }
   if (snap.version !== version) {

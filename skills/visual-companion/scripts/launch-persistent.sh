@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
-# Launch the visual companion so it outlives the launching Bash call.
+# Launch the visual companion so it outlives the launching shell call.
 #
 # Cloud Agent: runs under a detached tmux session (below). Anywhere else (e.g.
-# Claude Code on a laptop): launches directly with the watchdog tied to the
-# Claude Code process, since tmux there gets killed with the sandbox.
+# Claude Code or Antigravity on a laptop): launches directly with the watchdog
+# tied to the agent harness process, since tmux there gets killed with the sandbox.
 #
 # Why: server.cjs watches BRAINSTORM_OWNER_PID (the process that owns the launch)
 # and self-terminates the moment that owner exits — the "owner process exited"
 # death. Two things kill a naive launch: the harness reaps the whole process
-# group when the Bash turn ends, and the auto-resolved owner PID is the launcher
+# group when the shell turn ends, and the auto-resolved owner PID is the launcher
 # shell, which exits straight away. This wrapper fixes both: it runs the launcher
 # inside a detached tmux session (tmux reparents it, escaping the group reap) and
 # pins the owner PID to that session's shell, which waits on the server and
@@ -19,6 +19,33 @@
 #
 # Usage: launch-persistent.sh --project-dir <path> [--open] [start-server flags...]
 set -euo pipefail
+
+is_cloudagent() {
+  [[ -n "${CLOUDAGENT_API_URL:-}" ]] && command -v cloudagent >/dev/null 2>&1
+}
+
+is_harness_cmd() {
+  local args="$1"
+  [[ "$args" =~ (^|/)claude([[:space:]]|$)|claude-code|/claude/versions/|Claude\.app/|/claude-[a-z-]*/|(^|/)agy([[:space:]]|$)|[Aa]ntigravity|language_server_(macos|linux) ]]
+}
+
+find_nearest_harness_ancestor_pid() {
+  local pid=$PPID args
+  for _ in $(seq 1 20); do
+    [[ -z "$pid" || "$pid" -le 1 ]] && return 1
+    args="$(ps -o args= -p "$pid" 2>/dev/null || true)"
+    if is_harness_cmd "$args"; then
+      printf '%s' "$pid"; return 0
+    fi
+    pid="$(ps -o ppid= -p "$pid" 2>/dev/null | tr -d ' ')"
+  done
+  return 1
+}
+
+if [[ "${1:-}" == "--lib-only" ]]; then
+  return 0 2>/dev/null || exit 0
+fi
+
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_DIR=""
 args=("$@")
@@ -36,37 +63,19 @@ SESSION="${VC_TMUX_SESSION:-${PREFIX}-${SLUG:-project}}"
 TMP="${TMPDIR:-/tmp}"
 OUT="$(mktemp "$TMP/visual-companion-launch.XXXXXX")"
 
-is_cloudagent() {
-  [[ -n "${CLOUDAGENT_API_URL:-}" ]] && command -v cloudagent >/dev/null 2>&1
-}
-
-# Nearest ancestor that is the Claude Code CLI (npm or native install).
-find_claude_pid() {
-  local pid=$PPID args
-  for _ in $(seq 1 20); do
-    [[ -z "$pid" || "$pid" -le 1 ]] && return 1
-    args="$(ps -o args= -p "$pid" 2>/dev/null || true)"
-    if [[ "$args" =~ (^|/)claude([[:space:]]|$)|claude-code|/claude/versions/|Claude\.app/|/claude-[a-z-]*/ ]]; then
-      printf '%s' "$pid"; return 0
-    fi
-    pid="$(ps -o ppid= -p "$pid" 2>/dev/null | tr -d ' ')"
-  done
-  return 1
-}
-
-# Local (laptop) path: no tmux. A user's own tmux server or Claude Code's
-# sandbox both kill a tmux-launched server, so tie the watchdog to the Claude
-# Code process instead; if it can't be found, an empty owner disables the
-# watchdog and the idle timeout / stop-companion.sh are the only shutdown.
+# Local (laptop) path: no tmux. A user's own tmux server or the harness sandbox
+# both kill a tmux-launched server, so tie the watchdog to the agent harness
+# process instead; if it can't be found, an empty owner disables the watchdog and
+# the idle timeout / stop-companion.sh are the only shutdown.
 if ! is_cloudagent || ! command -v tmux >/dev/null 2>&1; then
-  BRAINSTORM_OWNER_PID_OVERRIDE="$(find_claude_pid || true)"
+  BRAINSTORM_OWNER_PID_OVERRIDE="$(find_nearest_harness_ancestor_pid || true)"
   export BRAINSTORM_OWNER_PID_OVERRIDE
   RESULT="$("$SCRIPT_DIR/start-companion.sh" "$@" 2>&1 || true)"
   if grep -q '"type":"server-started"' <<<"$RESULT"; then
     grep -m1 '"type":"server-started"' <<<"$RESULT"
   else
     ERR="$(tr -d '\r"' <<<"$RESULT" | grep -m1 . || true)"
-    echo "{\"error\": \"visual companion launch failed: ${ERR:-no output}. If Claude Code's sandbox is on, rerun this command with the sandbox disabled (it blocks listening ports and reaps processes when the command ends).\"}"
+    echo "{\"error\": \"visual companion launch failed: ${ERR:-no output}. If the agent's sandbox is on, rerun this command with the sandbox disabled (it blocks listening ports and reaps processes when the command ends).\"}"
     exit 1
   fi
   exit 0

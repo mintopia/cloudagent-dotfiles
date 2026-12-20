@@ -6,7 +6,7 @@ argument-hint: "[the idea to roast]"
 
 ## What this does
 
-Claude's default is to agree with you. `/roast` is the opposite. It convenes a council of five independent persona agents who tear an idea apart and build it up from every angle, then a Judge synthesizes everything into one honest verdict. Use it before you sink time and money into building the wrong thing.
+The agent's default is to agree with you. `/roast` is the opposite. It convenes a council of five independent persona agents who tear an idea apart and build it up from every angle, then a Judge synthesizes everything into one honest verdict. Use it before you sink time and money into building the wrong thing.
 
 The council is adversarial on purpose. No persona is allowed to hedge or be polite. The point is to surface what you can't see because you're too close to it.
 
@@ -25,7 +25,7 @@ Write the brief into a single short paragraph you will paste into every council 
 
 ## Step 2: Convene the council (5 agents, in parallel)
 
-Spin up **all five agents in parallel in a single message** (one Task call each, `subagent_type: general-purpose`). Paste the same brief into each, then give each its persona mandate below.
+Spin up **all five agents in parallel in a single message** (Claude Code: one `Task`/`Agent` call each with `subagent_type: general-purpose`; Antigravity: one `invoke_subagent` call each with `TypeName: "self"` for the Researcher so web search is available, or `"research"`). Paste the same brief into each, then give each its persona mandate below.
 
 Each council member must return: a one-line stance, their 3-5 sharpest points, the single most important thing the user must hear, and a 1-10 score on their own dimension (1 = walk away, 10 = no-brainer).
 

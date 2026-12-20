@@ -33,9 +33,15 @@ only text content and metadata, skipping thinking blocks and binary data.
 
 ### Step 1: Find and parse the previous session
 
+Locate the session directory for the current harness (`extract_session.py` handles both Claude Code and Antigravity JSONL formats and layouts):
+
 ```bash
-# Determine the project directory for session files
+# Claude Code: per-project session directory
 PROJECT_DIR="$HOME/.claude/projects/$(echo "$PWD" | sed 's|/|-|g')"
+
+# Antigravity: brain directory (CLI uses antigravity-cli; App uses antigravity; IDE uses antigravity-ide)
+# Pass your current conversation ID so the active session is skipped.
+# PROJECT_DIR="$HOME/.gemini/antigravity-cli/brain"
 
 # Find the most recent previous session (not the current one)
 PREV_SESSION=$(python3 <skill-path>/scripts/extract_session.py --find-previous "$PROJECT_DIR" "$CURRENT_SESSION_ID")
