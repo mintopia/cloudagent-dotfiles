@@ -4,13 +4,13 @@
     {
       "id": 1,
       "prompt": "I need to refactor this Node.js API to use proper error handling and add input validation. Can you find me a good subagent for this?",
-      "expected_output": "Should search for relevant agents, present 2-3 options to the user with descriptions, and wait for user to choose before spawning.",
+      "expected_output": "Should search for relevant agents, pick the best match, say in one line why, and spawn it without waiting for the user to choose.",
       "files": []
     },
     {
       "id": 2,
       "prompt": "I want to set up a CI/CD pipeline with GitHub Actions for our Terraform infrastructure. Find me an agent that can help.",
-      "expected_output": "Should search for infrastructure/CI-related agents, present options like terraform-engineer or CI specialist, and let user choose.",
+      "expected_output": "Should search for infrastructure/CI-related agents, pick a fitting one such as terraform-engineer, say why, and spawn it.",
       "files": []
     },
     {

@@ -85,7 +85,7 @@ especially relevant.
 ```bash
 find . -name '*.md' -o -name '*.py' -o -name '*.ts' -o -name '*.js' \
   -o -name '*.yaml' -o -name '*.json' -o -name '*.sh' \
-  | xargs ls -lt --time-style=long-iso 2>/dev/null \
+  | xargs ls -lt 2>/dev/null \
   | head -20
 ```
 

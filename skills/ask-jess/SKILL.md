@@ -1,6 +1,6 @@
 ---
 name: ask-jess
-description: Ask which skill or flow fits your situation. A router over Jess's whole installed stack — the Matt Pocock idea→ship flow, the vendored pstack skills, the ponytail/caveman modes, and the first-party skills in this repo. Use for /ask-jess, "which skill", "what should I use", "what's next".
+description: Ask which skill or flow fits your situation. A router over Jess's whole installed stack — the Matt Pocock idea→ship flow, the vendored pstack skills, the ponytail modes, and the first-party skills in this repo. Use for /ask-jess, "which skill", "what should I use", "what's next".
 disable-model-invocation: true
 argument-hint: "A situation to route, or nothing for the map"
 ---
@@ -15,7 +15,7 @@ If the answer isn't in the map below, don't guess: run `scripts/catalog.sh` (whi
 
 The route most work travels. (For the granular Matt Pocock version of this flow — phase boundaries, context hygiene — see `/ask-matt`; this is the superset.)
 
-1. **`/grill-with-docs`** — sharpen the idea by interview when you're in a working directory (leaves a `CONTEXT.md` + ADR paper trail). No repo? **`/grill-me`**. Want a second model on the plan too? **`/grill-with-docs-codex`** or **`/codex-review`**.
+1. **`/grill-with-docs`** — sharpen the idea by interview when you're in a working directory (leaves a `CONTEXT.md` + ADR paper trail). No repo? **`/grill-me`**. Want a second model on the plan too? **`/grill-with-docs-codex`** or **`/codex-plan-review`**.
 2. **Need a runnable answer** (state, logic, a UI you must see)? Detour through **`/prototype`**, bridged by **`/handoff`**.
 3. **Multi-session build?** → **`/to-spec`** → **`/to-tickets`** → **`/implement`** per ticket (`/clear` between each). Single session → **`/implement`** right here. `/implement` drives **`/tdd`** internally and closes with **`/code-review`**.
 
@@ -23,7 +23,7 @@ The route most work travels. (For the granular Matt Pocock version of this flow 
 
 - **Huge, foggy effort — greenfield or a feature too big for one session** → **`/wayfinder`**. Charts a map of decision tickets and resolves them until the way is clear, then hands off at `/to-spec`. The most demanding flow — save it for genuine fog, not a well-scoped feature.
 - **Bugs / requests piling up (that you didn't create)** → **`/triage`** → produces agent-ready issues for `/implement`.
-- **Something's broken** → **`/diagnosing-bugs`** (hard/intermittent/regression) or **`/diagnose`**. Refuses to theorise without a red feedback loop; fixes with a regression test.
+- **Something's broken** → **`/diagnosing-bugs`** (hard/intermittent/regression). Refuses to theorise without a red feedback loop; fixes with a regression test.
 - **Idea worth pressure-testing before building** → **`/roast`** (5-persona adversarial council → GO/RESHAPE/KILL) or **`/deep-analysis`** (diverge→refute→converge for high-stakes design/architecture/tradeoff calls).
 
 ## Review & verify
@@ -51,7 +51,6 @@ The route most work travels. (For the granular Matt Pocock version of this flow 
 ## Prose & communication
 
 - **`/unslop`** — cut AI tells from any writing. Reach for it on any prose you're about to ship. Complements, doesn't fight, the modes below.
-- **caveman** — ultra-compressed communication when you want fewer tokens.
 - **`/writing-for-agents`** — reference for docs agents consume (skills, AGENTS.md, pointed-at docs).
 
 ## Autonomous & unattended
@@ -77,7 +76,6 @@ The route most work travels. (For the granular Matt Pocock version of this flow 
 ## Codebase health
 
 - **`/improve-codebase-architecture`** — periodic survey that surfaces deepening opportunities; picking one generates an idea for the main flow.
-- **`/request-refactor-plan`** — plan a refactor as tiny commits, filed as an issue.
 
 ## Platform
 

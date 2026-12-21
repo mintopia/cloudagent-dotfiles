@@ -126,6 +126,7 @@ DEPRECATED_SKILLS=(
   "caveman-stats"
   "cavecrew"
   "caveman-help"
+  "codex-review"
 )
 
 # Entries must be fully qualified (plugin@marketplace) so the cache path below
@@ -656,12 +657,23 @@ pstack_skill_flags=()
 for s in "${PSTACK_SKILLS[@]}"; do
   pstack_skill_flags+=(--skill "$s")
 done
-info "Installing ${#PSTACK_SKILLS[@]} pstack skills by name (unchanged from upstream)..."
+info "Installing ${#PSTACK_SKILLS[@]} pstack skills by name..."
 if npx -y skills add cursor/plugins "${pstack_skill_flags[@]}" "${NPX_AGENT_FLAGS[@]}" -g -y --copy; then
   ok "Installed pstack skills (${#PSTACK_SKILLS[@]} named)"
 else
   err "Failed to install pstack skills"
 fi
+# Upstream links an adapter doc that only exists inside its own plugin.
+for skills_root in "$CLAUDE_DIR/skills" "$AGENTS_DIR/skills"; do
+  adapter_skill="$skills_root/show-me-your-work/SKILL.md"
+  if [ -f "$adapter_skill" ] && grep -q 'docs/harness/claude-code\.md' "$adapter_skill"; then
+    tmp=$(mktemp)
+    sed '/docs\/harness\/claude-code\.md/d' "$adapter_skill" > "$tmp"
+    cat "$tmp" > "$adapter_skill"
+    rm -f "$tmp"
+    ok "Removed dead adapter link: $adapter_skill"
+  fi
+done
 echo
 
 THIRDPARTY_REPOS=(
@@ -716,7 +728,7 @@ echo "  MCP servers: jcodemunch ($targets_label)"
 echo "  npm:         @openai/codex"
 echo "  Skills:      $skills_joined"
 echo "  Skills (mp): ${#MATTPOCOCK_SKILLS[@]} mattpocock/skills (named)"
-echo "  Skills (ps): ${#PSTACK_SKILLS[@]} pstack skills (named, unchanged from upstream)"
+echo "  Skills (ps): ${#PSTACK_SKILLS[@]} pstack skills (named)"
 echo "  Skills (3p): impeccable, ponytail family, tsmura grill/codex family, no-ai-slop, show-me (via npx skills)"
 if [ "$IS_CLOUDAGENT" = true ]; then
   echo "  Hooks:       cloudagent-skill (SessionStart, $targets_label)"

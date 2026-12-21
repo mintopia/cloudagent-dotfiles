@@ -23,7 +23,7 @@ usage() {
 ensure_repo() {
   if [ -d "$CACHE_DIR/.git" ]; then
     local last_fetch
-    last_fetch=$(stat -c %Y "$CACHE_DIR/.git/FETCH_HEAD" 2>/dev/null || echo 0)
+    last_fetch=$(stat -c %Y "$CACHE_DIR/.git/FETCH_HEAD" 2>/dev/null || stat -f %m "$CACHE_DIR/.git/FETCH_HEAD" 2>/dev/null || echo 0)
     local now
     now=$(date +%s)
     local age=$(( (now - last_fetch) / 3600 ))

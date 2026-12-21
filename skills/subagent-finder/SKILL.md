@@ -1,14 +1,12 @@
 ---
 name: subagent-finder
 description: >
-  Find the right specialized subagent for a task from the awesome-claude-code-subagents
-  catalog (150+ agents across 10 categories). Use this skill whenever you need to spawn
-  a subagent and want to find one with the right expertise — e.g., "I need an agent that
-  knows Kubernetes", "find me a security auditor", "what agents can help with database
-  migrations?", or any time you're about to spawn a subagent and the task would benefit
-  from a specialist. Also use when the user explicitly asks to find, list, or browse
-  available subagents. Also use when the user types /subagents — this triggers the project
-  assessment mode that scans the project, recommends agents, and installs them permanently.
+  Find a specialist subagent in the awesome-claude-code-subagents catalog (150+ agents across
+  10 categories), which is not loaded by default. Use it before delegating a sizeable task that
+  needs domain expertise (security, infrastructure, databases, a particular language or
+  framework), or when the user asks to find, list or browse subagents. Skip it for small tasks
+  and general research. Also use when the user types /subagents: this scans the project,
+  recommends agents, and installs the ones the user selects.
 ---
 
 # Subagent Finder
@@ -42,20 +40,24 @@ catalog to find specialist agents without loading the entire collection into con
    then searches agent frontmatter (name + description) by keyword. Results are ranked by
    number of keyword matches.
 
-2. **Present options** — Show the user the top 2–3 matches with their name, category,
-   description, and model. Let the user pick which agent to use. Don't auto-select.
+2. **Pick the agent**: choose the best match from its name, description and model, and say in one
+   line which you chose and why. If the user asked to browse or compare agents, show the top 2-3
+   matches and let them pick. If nothing fits, use a general-purpose subagent.
 
-3. **Load and spawn**: once the user picks an agent, read its full definition from the
-   cached file path shown in the search results. Then spawn a subagent with the agent
-   definition as the system prompt:
-   - In Claude Code: use the `Agent` tool with the frontmatter model (`opus`, `sonnet`, `haiku`).
+3. **Load and spawn**: read the full definition from the cached file path in the search results,
+   then spawn a subagent with it:
+   - In Claude Code: use the `Agent` tool with `subagent_type: general-purpose`, the definition's body at the start of the prompt, and the frontmatter model (`opus`, `sonnet`, `haiku`).
    - In Antigravity: register it with `define_subagent` and run `invoke_subagent` (map `opus` -> `pro`, `sonnet` -> `inherit`, `haiku` -> `flash`).
+
+   Add this to the prompt, because catalogue definitions carry boilerplate that does not apply here:
+   "There is no context manager to query. Ignore the sample JSON messages, and report only what you
+   did and measured; the figures in sample reports are invented."
 
 ## Tips
 
 - Use 2–3 keywords that describe the domain and task, not full sentences
 - If no results match, the script shows available categories — use a category name as a keyword
-- If the user's task spans multiple domains, search once per domain and let them pick a combination
+- If the user's task spans multiple domains, search once per domain and combine the best matches
 - The cached repo auto-updates every 24 hours; pass no special flags
 
 ## `/subagents` command — Project assessment and installation
@@ -124,5 +126,4 @@ dependencies or infrastructure.
 
 - Don't load every agent file into context — that's the whole point of this skill
 - Don't guess agent names from memory — always search, the catalog evolves
-- Don't skip the user choice step — present options and let them decide
-- Don't install agents without user confirmation
+- Don't install agents permanently without user confirmation

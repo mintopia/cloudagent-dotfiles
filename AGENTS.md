@@ -4,7 +4,7 @@
 ## Shared rules
 
 ### Talking to me
-- Be extremely concise; sacrifice grammar for concision.
+- Be concise.
 - British English in prose, docs, UI copy and commits; identifiers follow the language's convention. No em dashes.
 - Plain industry-standard terms.
 
@@ -23,7 +23,7 @@
 - Comments: non-obvious why only, one or two lines. Run /comment-check before finishing.
 
 ### Subagents
-- Delegate to subagents; run parallel teams that coordinate by messaging.
+- Delegate only separable, sizeable work, such as independent research tracks or modules with a clean interface; run those in parallel. Do anything that takes a handful of tool calls directly.
 - Set model and subagent type explicitly:
   - Planning, reasoning, deep debugging: Opus / Sol (Claude Code) or `pro` / Neon (Antigravity)
   - Explore, coding, review: Sonnet / Terra (Claude Code) or `inherit` / Carbon (Antigravity)
@@ -33,7 +33,7 @@
 ### Git
 - Work on the branch you started on; parallel work goes in a worktree off it.
 - Rebase only onto your own base branch.
-- Delete merged or abandoned branches and worktrees, locally and on the remote.
+- Delete merged branches and worktrees, locally and on the remote; this needs no separate approval. Ask before deleting abandoned ones: their work may exist nowhere else.
 
 ### Decisions
 
@@ -69,21 +69,15 @@ Date: [YYYY-MM-DD]
 
 ### Code exploration
 
-Always use jCodeMunch-MCP for code navigation. Never fall back to Read, Grep, Glob, or Bash for code exploration.
-**Exception:** use `Read` when you are about to edit a file — the harness requires a `Read` before `Edit`/`Write`. Use jCodeMunch to *find and understand* code, then `Read` only the file you are changing.
+Prefer jCodeMunch for code navigation: who uses a symbol, what a change breaks, call graphs, or finding your way around a large repo. For a known file, a known name or a small repo, `Read` and `Grep` are fine.
 
-This server runs the **front door** surface: three tools reach every jCodeMunch capability, so the tool list stays small and the catalogue is fetched only when you need it.
+The server exposes one of two tool sets; go by the tools you actually have. If they are deferred, load the ones you need in one `ToolSearch` call.
+- **Individual tools** (`search_symbols` and so on): call them by name.
+- **Front door** (`order`, `route`, `menu`): run the same tools as `order { "action": "<name>", "args": { ... } }`. `route { "query": "<goal>" }` picks one for you; `menu { "query": "<goal>" }` lists matches. Actions that change the index need `allow_state_change: true`.
 
-**Start any session:**
-1. `order { "action": "resolve_repo", "args": { "path": "." } }` — confirm the project is indexed. If it is not: `order { "action": "index_folder", "args": { "path": "." } }`
+**Start:** `resolve_repo` confirms the project is indexed; if it is not, `index_folder`.
 
-**Then, for any task:**
-- Know what you want → `order { "action": "<name>", "args": { ... } }`
-- Know the goal, not the tool → `route { "query": "your task in a sentence" }` picks the action and shapes the arguments
-- Want to see what exists → `menu { "query": "what you are trying to do" }` returns matching actions with example arguments
-- Want the whole catalogue and the usage rules → `jcodemunch_guide`
-
-`menu` and `jcodemunch_guide` list every action this server can run, including ones absent from your tool list. That is expected: the front door is the way to call them.
+**Then pick what fits:** `get_ranked_context` for "how does X work", `search_symbols` for a name, `search_text` for strings and config, `get_file_outline` for a file's shape, `get_symbol_source` for a body, `find_references` and `get_call_hierarchy` for usage. `jcodemunch_guide` has the rest.
 
 **Interpreting results:**
 - A `verdict` of `no_implementation_found` is evidence of absence. Report the gap; do not re-search with different wording.
@@ -92,9 +86,7 @@ This server runs the **front door** surface: three tools reach every jCodeMunch 
 
 **After editing files:**
 - With PostToolUse hooks installed (Claude Code), edited files are reindexed automatically.
-- Otherwise `order { "action": "register_edit", "args": { "paths": [...] } }` after an edit, batched for bulk changes.
-
-**Announce your model once per session** so the server can size its answers: `announce_model { "model": "<your-model-id>" }`.
+- Otherwise run `register_edit` with the changed paths, batched for bulk changes.
 
 <!-- shared-rules:end -->
 

@@ -80,13 +80,20 @@ test_antigravity_in_cloudagent() {
 
 test_dual_harness_and_cleanup() {
   local h="$W/h3" b="$W/b3" l="$W/l3.log"
-  mkdir -p "$h/.claude/skills/quality-gate" "$h/.agents/skills/quality-gate" "$h/.gemini/config/skills/caveman"
+  mkdir -p "$h/.claude/skills/quality-gate" "$h/.agents/skills/quality-gate" "$h/.gemini/config/skills/caveman" "$h/.claude/skills/codex-review"
+  local root
+  for root in .claude .agents; do
+    mkdir -p "$h/$root/skills/show-me-your-work"
+    printf 'keep\nRead [the adapter](../../docs/harness/claude-code.md) first.\n' > "$h/$root/skills/show-me-your-work/SKILL.md"
+  done
   make_isolated_bin_with_stubs "$b" "$l" claude agy npx npm pipx fj git codex
 
   env -i HOME="$h" PATH="$b" bash "$INSTALL" --target all --cleanup >/dev/null 2>&1
   local rc=$?
   ok "dual-harness install + cleanup succeeds" '[ "$rc" -eq 0 ]'
   ok "cleanup purges deprecated skills from claude, agents and gemini" '[ ! -e "$h/.claude/skills/quality-gate" ] && [ ! -e "$h/.agents/skills/quality-gate" ] && [ ! -e "$h/.gemini/config/skills/caveman" ]'
+  ok "cleanup purges codex-review" '[ ! -e "$h/.claude/skills/codex-review" ]'
+  ok "strips the dead adapter link from show-me-your-work" '[ "$(cat "$h/.claude/skills/show-me-your-work/SKILL.md")" = keep ] && [ "$(cat "$h/.agents/skills/show-me-your-work/SKILL.md")" = keep ]'
   ok "installs local skills to both ~/.claude/skills and ~/.agents/skills" '[ -f "$h/.claude/skills/adr/SKILL.md" ] && [ -f "$h/.agents/skills/adr/SKILL.md" ]'
   ok "syncs shared-rules to both Claude and Antigravity AGENTS.md" 'grep -q "<!-- shared-rules:start" "$h/.claude/AGENTS.md" && grep -q "<!-- shared-rules:start" "$h/.gemini/config/AGENTS.md"'
   ok "installs i-have-adhd only to Claude" '[ -f "$h/.claude/output-styles/i-have-adhd.md" ] && ! grep -q "I Have ADHD" "$h/.gemini/config/AGENTS.md"'
