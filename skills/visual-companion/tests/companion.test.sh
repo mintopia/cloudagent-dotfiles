@@ -29,8 +29,10 @@ fi
 [[ "$1 $2" == "http-forwards remove" ]] && { echo "remove $3" >> "$STORE.log"; exit 0; }
 exit 1
 FAKE
+# tmux panes get the tmux server's environment, so the fake must carry its own STORE.
+sed -i.bak "1a\\
+STORE='$STORE'" "$W/bin/cloudagent" && rm -f "$W/bin/cloudagent.bak"
 chmod +x "$W/bin/cloudagent"
-export STORE
 
 ca() { env PATH="$W/bin:$PATH" STORE="$STORE" CLOUDAGENT_API_URL=https://x "$@"; }
 adds() { grep -c '^add' "$STORE.log" 2>/dev/null || true; }
